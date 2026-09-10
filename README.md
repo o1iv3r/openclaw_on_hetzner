@@ -1,0 +1,42 @@
+# OpenClaw on Hetzner
+
+A personal, always-on AI agent ([OpenClaw](https://docs.openclaw.ai)) running on one small [Hetzner Cloud](https://docs.hetzner.com/cloud/) server, built entirely from code in this repo. Two goals:
+
+1. **A sandboxed personal agent with a hard budget.** The agent starts with access to nothing of mine, runs its tools inside network-less Podman sandboxes, is reachable only through Slack and an SSH tunnel, and cannot spend more than EUR 10 a month on model tokens.
+2. **Learning infrastructure as code.** The server is created with Terraform and configured with cloud-init. Every piece of infrastructure code ships with a plain-language walkthrough, written for someone with no prior infra experience.
+
+The server is disposable: destroying it and recreating it from the code (a *Rebuild*) is a normal operation.
+
+## Status
+
+Design complete, implementation not started. Follow progress on the [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) and its sub-issues.
+
+## Where to read
+
+| What | Where |
+|---|---|
+| Vocabulary (Token Budget, Scope, Routine, Rebuild, ...) | [CONTEXT.md](CONTEXT.md) |
+| Decisions and why | [docs/adr/](docs/adr/) |
+| Spec and tickets | [Issue #2](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) |
+| Research notes with cited sources | [docs/research/](docs/research/) |
+| How the agent skills in `.claude/skills` use this repo | [AGENTS.md](AGENTS.md) |
+
+## Research notes
+
+- [OpenClaw sandboxing and scoping](docs/research/openclaw-sandboxing-and-scoping.md): architecture, sandbox and tool-policy config, deployment guidance.
+- [Hetzner Terraform provider](docs/research/hetzner-terraform-provider.md): resources, prices, cloud-init, firewall semantics, state.
+- [Signal channel and OpenAI budget](docs/research/signal-channel-and-openai-budget.md): why Slack came first, OpenAI hard spend limits.
+- [OpenAI model ids and reasoning control](docs/research/openai-model-ids-and-reasoning-control.md): the gpt-5.6 family and OpenClaw's chat commands.
+
+## External references
+
+- [OpenClaw docs](https://docs.openclaw.ai) and [source](https://github.com/openclaw/openclaw)
+- [Hetzner Cloud Terraform provider](https://registry.terraform.io/providers/hetznercloud/hcloud/latest/docs)
+- [Terraform docs](https://developer.hashicorp.com/terraform/docs)
+- [cloud-init docs](https://cloudinit.readthedocs.io/)
+- [Podman rootless guide](https://github.com/containers/podman/blob/main/docs/tutorials/rootless_tutorial.md)
+- [OpenAI usage limits](https://platform.openai.com/settings/organization/limits)
+
+## Expected cost
+
+About EUR 7 per month for the server including VAT, plus up to EUR 10 per month in model tokens, hard-capped on the OpenAI side. Zero while the server is destroyed.
