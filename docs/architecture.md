@@ -124,3 +124,24 @@ With the Vault, the accepted gap "prompt injection cannot reach anything persona
 ## What is still open
 
 How the gateway process invokes Podman is settled by the spike in ticket #5: either the gateway runs in a container with the service user's Podman socket and client, or it runs natively as a Node process under the service user. Both shapes sit inside boundary 5 and leave the diagram unchanged; only the "OpenClaw gateway" box changes from a container to a process.
+
+## Compared with OpenClaw's own Hetzner guide
+
+OpenClaw ships a [Hetzner install guide](https://docs.openclaw.ai/install/hetzner). It gets a gateway running in an afternoon and is the right choice if that is all you want. Three of its ideas are in this design unchanged: a firewall allowing only TCP 22, the gateway bound to localhost, and the web UI reached through an SSH tunnel.
+
+Where this design goes further (checked against the guide on 2026-09-11):
+
+| Concern | The guide | This design |
+|---|---|---|
+| How the server is created | Clicking through the Hetzner console | Terraform code: reproducible, reviewable, destroyable in one command (ADR 0002) |
+| Who runs OpenClaw | SSH in as root, paths under root's home, Docker | One unprivileged service user with rootless Podman, so a compromised gateway is not root (ADR 0001) |
+| Tool sandboxing | Not mentioned, left to the reader | On for every session, no network, workspace only, browser and host-escape tools denied |
+| Secrets | One `.env` on the server, written by hand as root | Laptop-only and server-bound files; a push script that refuses to carry the Hetzner token; never in cloud-init or state |
+| Spending | Not covered | Hard cap on a dedicated OpenAI project, alert at 80 percent, the Token Budget as a named constraint |
+| Versions | Deferred to another page, no pinning strategy | Exact extended-stable tag, bumped only by a commit |
+| Verification | None | Static tests on the laptop before a server exists, smoke test against the live box after every Rebuild |
+| Recovery and learning | Rebuild means redoing the clicks from memory | Rebuild is two commands and a runbook; every piece of infrastructure ships with a walkthrough |
+
+Where the guide wins: speed and support. It is the documented path, so upstream examples and troubleshooting apply directly. This design steps off that path in one place, Podman instead of Docker, and accepts losing the copy-paste help there.
+
+In one sentence: the guide describes how to get OpenClaw onto a Hetzner box; this design describes how to keep it there safely, cheaply and repeatably, which is the part the guide labels as outside its scope.
