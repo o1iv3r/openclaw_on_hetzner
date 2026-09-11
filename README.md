@@ -16,6 +16,7 @@ Design complete, implementation not started. Follow progress on the [spec issue]
 | What | Where |
 |---|---|
 | Vocabulary (Token Budget, Scope, Routine, Rebuild, ...) | [CONTEXT.md](CONTEXT.md) |
+| Architecture: what runs where, security boundaries, flows | [docs/architecture.md](docs/architecture.md) |
 | Decisions and why | [docs/adr/](docs/adr/) |
 | Spec and tickets | [Issue #2](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) |
 | Research notes with cited sources | [docs/research/](docs/research/) |
