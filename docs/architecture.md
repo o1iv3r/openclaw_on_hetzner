@@ -12,7 +12,7 @@ flowchart TB
         direction TB
         repo["Git repo\nTerraform · cloud-init template\nPodman units · OpenClaw config\ntests · scripts · walkthroughs"]
         tf["terraform CLI\nlocal state, gitignored"]
-        env["Local secrets file\nHetzner token · OpenAI key\nSlack tokens · gateway token\n(gitignored, owner-only)"]
+        env["Two local secrets files (gitignored, owner-only)\nlaptop-only: Hetzner token\nserver-bound: OpenAI key · Slack tokens · gateway token"]
         ssh["ssh · scp\nyour private key"]
         browser["Browser\nweb UI via tunnel"]
     end
@@ -45,7 +45,7 @@ flowchart TB
 
     tf -- "1. apply / destroy\n(Hetzner token)" --> hapi
     hapi -- "creates server + firewall,\nhands over cloud-init" --> ci
-    ssh -- "2. push secrets\n(SSH key, port 22)" --> sshd
+    ssh -- "2. push server-bound file only\n(SSH key, port 22)" --> sshd
     sshd --> secrets
     secrets -. "read at start" .-> gw
     ssh -- "3. tunnel -L 18789" --> sshd
@@ -78,13 +78,13 @@ Two things are deliberately **not** protected, and the design accepts them:
 
 | Credential | Laptop | Server | Used by |
 |---|---|---|---|
-| Hetzner API token | env var / secrets file | never | Terraform (boundary 1 → 2) |
+| Hetzner API token | laptop-only secrets file | never; the push script refuses to copy it and the smoke test asserts its absence | Terraform (boundary 1 → 2) |
 | SSH private key | your key file | never (only the public key) | ssh, scp, tunnel |
-| OpenAI API key | secrets file | service user's env file | gateway → OpenAI |
-| Slack bot + app tokens | secrets file | service user's env file | gateway → Slack |
-| Gateway token | secrets file | service user's env file | browser → gateway through tunnel |
+| OpenAI API key | server-bound secrets file | service user's env file | gateway → OpenAI |
+| Slack bot + app tokens | server-bound secrets file | service user's env file | gateway → Slack |
+| Gateway token | server-bound secrets file | service user's env file | browser → gateway through tunnel |
 
-Secrets reach the server only through the scp push (arrow 2). They are never in Terraform state, cloud-init user data (readable from the metadata service by any process on the box), or git.
+Server-bound secrets reach the server only through the scp push (arrow 2), which copies the server-bound file and nothing else. The Hetzner token is in a separate laptop-only file precisely so that no push can carry it: a read/write cloud token on the server would let a compromised gateway create servers, outside every boundary above and outside the Token Budget. No secret is ever in Terraform state, cloud-init user data (readable from the metadata service by any process on the box), or git.
 
 ## The three flows
 
@@ -100,7 +100,7 @@ sequenceDiagram
     H->>S: create CX23 + firewall (TCP 22) + SSH key, boot Debian 13
     S->>S: cloud-init: admin user, sshd hardening, unattended-upgrades, Podman, service user, gateway unit
     Note over S: gateway unit waits, secrets file missing
-    You->>S: scp secrets file (port 22, your key)
+    You->>S: scp server-bound secrets file only (port 22, your key)
     You->>S: restart gateway unit
     S->>S: gateway starts under service user, connects outbound to Slack
     You->>S: smoke test over SSH and from outside
@@ -115,6 +115,7 @@ sequenceDiagram
 The first planned Scope is a notes **Vault**: a folder of Markdown files inside the agent workspace, mirrored to one private GitHub repository. Three things keep it inside the existing boundaries:
 
 - **The sync runs outside the sandbox.** A systemd timer under the service user commits and pushes; sandboxes have no network, so the agent can write notes but cannot push. The timer authenticates with a GitHub deploy key scoped to that one repository, which cannot see any other repo and cannot be widened. The key lives outside the sandbox; the agent never reads it.
+- **The repository metadata is outside the sandbox too.** A normal checkout inside the workspace would hand the agent a writable `.git` directory, and git runs whatever it finds there: hooks, a custom hooks path, an SSH command, a filesystem monitor. The next timer-driven commit would execute it as the service user, with the deploy key and network. So the Vault folder is a plain working tree with no `.git` inside it. The git directory lives elsewhere in the service user's home, and the timer addresses both explicitly (separate git-dir and work-tree). The timer's git configuration also points hooks at an empty directory. The sandbox sees Markdown files and nothing else; symlinks the agent creates are stored as links, not followed, so they cannot pull outside files into a commit. The smoke test asserts that no `.git` directory is visible from inside the sandbox and that the timer's hooks path is empty.
 - **Two agents, two workspaces.** The gateway runs an **Internal Agent** (holds the Vault, never reads the web) and a **Web Agent** (web search and web-reading Routines, never sees the Vault). Both sit inside boundary 5 and share the gateway process, so this is not a hard boundary, but it removes the cheapest attack: an injected web page cannot make file tools read the notes.
 - **Git history is the undo.** Anything the agent does to the notes can be reverted from the laptop, where the same repo is opened in Obsidian.
 
