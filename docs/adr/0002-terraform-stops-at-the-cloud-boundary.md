@@ -12,6 +12,7 @@ Terraform manages only Hetzner Cloud resources: the server, its firewall, and th
 - **Ansible for the inside**: idempotent re-configuration of a running server, but a third tool and a second state model.
 - **Terraform provisioners**: HashiCorp's own docs call them a last resort; they blur the boundary this ADR draws.
 - **Pre-built image (Packer)**: fast boots, but adds an image pipeline for a single server.
+- **Pulumi instead of Terraform**: the same state-based model written in Python rather than HCL, a potential alternative worth a look once the state model is understood, set aside for now because Terraform has far more Hetzner examples and HCL is the more transferable skill. OpenTofu, the open-source Terraform fork, is a drop-in and could replace it at any time.
 
 ## Consequences
 
