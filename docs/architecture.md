@@ -110,6 +110,16 @@ sequenceDiagram
 
 **Web UI** (arrow 3): browser → local port on the laptop → SSH tunnel → server loopback → gateway, with the gateway token. Nothing listens publicly.
 
+## What comes next: the Vault and the agent split
+
+The first planned Scope is a notes **Vault**: a folder of Markdown files inside the agent workspace, mirrored to one private GitHub repository. Three things keep it inside the existing boundaries:
+
+- **The sync runs outside the sandbox.** A systemd timer under the service user commits and pushes; sandboxes have no network, so the agent can write notes but cannot push. The timer authenticates with a GitHub deploy key scoped to that one repository, which cannot see any other repo and cannot be widened. The key lives outside the sandbox; the agent never reads it.
+- **Two agents, two workspaces.** The gateway runs an **Internal Agent** (holds the Vault, never reads the web) and a **Web Agent** (web search and web-reading Routines, never sees the Vault). Both sit inside boundary 5 and share the gateway process, so this is not a hard boundary, but it removes the cheapest attack: an injected web page cannot make file tools read the notes.
+- **Git history is the undo.** Anything the agent does to the notes can be reverted from the laptop, where the same repo is opened in Obsidian.
+
+With the Vault, the accepted gap "prompt injection cannot reach anything personal" no longer holds for the Internal Agent; the Scope ADR for the Vault must say so.
+
 ## What is still open
 
 How the gateway process invokes Podman is settled by the spike in ticket #5: either the gateway runs in a container with the service user's Podman socket and client, or it runs natively as a Node process under the service user. Both shapes sit inside boundary 5 and leave the diagram unchanged; only the "OpenClaw gateway" box changes from a container to a process.

@@ -27,3 +27,11 @@ _Avoid_: redeploy, reset
 **Routine**:
 A recurring task the agent runs on the operator's behalf, created, listed and cancelled by request over a Channel. Each run of a Routine draws on the Token Budget.
 _Avoid_: cron job, automation, schedule, heartbeat
+
+**Vault**:
+The operator's notes, a folder of Markdown files owned by the agent's workspace and mirrored to one private git repository. The first planned Scope.
+_Avoid_: notes app, knowledge base, wiki
+
+**Internal Agent** / **Web Agent**:
+Two agents in the one gateway with separate workspaces: the Internal Agent holds the Vault and never reads the web; the Web Agent runs web search and web-reading Routines and never sees the Vault.
+_Avoid_: main agent, research agent, bot
