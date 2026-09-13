@@ -119,6 +119,8 @@ The first planned Scope is a notes **Vault**: a folder of Markdown files inside 
 - **Two agents, two workspaces.** The gateway runs an **Internal Agent** (holds the Vault, never reads the web) and a **Web Agent** (web search and web-reading Routines, never sees the Vault). Both sit inside boundary 5 and share the gateway process, so this is not a hard boundary, but it removes the cheapest attack: an injected web page cannot make file tools read the notes.
 - **Git history is the undo.** Anything the agent does to the notes can be reverted from the laptop, where the same repo is opened in Obsidian.
 
+Nothing here is GitHub-specific; any git host with repo-scoped deploy keys works. A European host for the Vault is tracked in [#12](https://github.com/o1iv3r/openclaw_on_hetzner/issues/12), and a European Channel to replace Slack in [#11](https://github.com/o1iv3r/openclaw_on_hetzner/issues/11).
+
 With the Vault, the accepted gap "prompt injection cannot reach anything personal" no longer holds for the Internal Agent; the Scope ADR for the Vault must say so.
 
 ## What is still open
