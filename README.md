@@ -30,6 +30,7 @@ Design complete, implementation not started. Follow progress on the [spec issue]
 - [OpenAI model ids and reasoning control](docs/research/openai-model-ids-and-reasoning-control.md): the gpt-5.6 family and OpenClaw's chat commands.
 - [STACKIT model serving](docs/research/stackit-model-serving.md): Qwen3.8 27B on an EU OpenAI-compatible endpoint, and why the Token Budget goes soft there.
 - [EU model providers with spend caps](docs/research/eu-model-providers-with-spend-caps.md): twelve EU providers ranked by hosting, API, price and whether a spend cap really blocks requests.
+- [OpenClaw observability](docs/research/openclaw-observability.md): content-free token and activity metrics via the Prometheus plugin; why traces and log export stay off.
 
 ## External references
 
