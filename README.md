@@ -28,6 +28,8 @@ Design complete, implementation not started. Follow progress on the [spec issue]
 - [Hetzner Terraform provider](docs/research/hetzner-terraform-provider.md): resources, prices, cloud-init, firewall semantics, state.
 - [Signal channel and OpenAI budget](docs/research/signal-channel-and-openai-budget.md): why Slack came first, OpenAI hard spend limits.
 - [OpenAI model ids and reasoning control](docs/research/openai-model-ids-and-reasoning-control.md): the gpt-5.6 family and OpenClaw's chat commands.
+- [STACKIT model serving](docs/research/stackit-model-serving.md): Qwen3.8 27B on an EU OpenAI-compatible endpoint, and why the Token Budget goes soft there.
+- [EU model providers with spend caps](docs/research/eu-model-providers-with-spend-caps.md): twelve EU providers ranked by hosting, API, price and whether a spend cap really blocks requests.
 
 ## External references
 
