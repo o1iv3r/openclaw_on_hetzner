@@ -187,6 +187,31 @@ finish() {
 
 TOTAL_STAGES=10
 
+# Sourcing would run `exit` inside your own shell and close the terminal.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  set +euo pipefail
+  echo "Run the wizard, don't source it: bash scripts/wizard.sh"
+  return 1
+fi
+# The wizard needs you at the keyboard; without a terminal it can't ask anything.
+if [[ ! -t 0 ]]; then
+  echo "Run the wizard in a terminal: bash scripts/wizard.sh" >&2
+  exit 1
+fi
+
+# On failure, say where and keep the window open, so an IDE terminal that
+# closes when the script ends doesn't swallow the message. Ctrl-C (130) just quits.
+set -E
+_failed_at=""
+trap '_failed_at="line $LINENO: $BASH_COMMAND"' ERR
+trap '_rc=$?
+if (( _rc != 0 && _rc != 130 )); then
+  printf "\n"
+  warn "Wizard stopped (exit code $_rc${_failed_at:+, at $_failed_at})."
+  note "Saved values are kept. Run it again with: bash scripts/wizard.sh"
+  read -rp "  Press Enter to close. " _ || true
+fi' EXIT
+
 # Run from the repo root so every path below is stable.
 cd "$(dirname "$0")/.."
 umask 077
