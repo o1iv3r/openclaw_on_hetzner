@@ -9,7 +9,7 @@ The hard monthly cap on model-provider spend, EUR 10. When exhausted, the agent 
 _Avoid_: budget (unqualified), cost limit, quota
 
 **Server Cost**:
-The fixed monthly Hetzner bill for the server, expected around EUR 4. Separate from and not counted against the Token Budget.
+The fixed monthly Hetzner bill for the server, about EUR 7 including VAT (CX23 plus IPv4). Separate from and not counted against the Token Budget.
 _Avoid_: hosting fee, infra budget
 
 **Channel**:

@@ -2,6 +2,8 @@
 
 Review date: 2026-09-11.
 
+**Status: both findings resolved.** Finding 1: secrets are split into a laptop-only and a server-bound file (spec #2, #3, #5). Finding 2: the Vault keeps its git directory outside the sandbox (docs/architecture.md, "What comes next"). Kept as a record only.
+
 Scope: repository specifications and design documents, including the linked [specification #2](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) and implementation tickets. Only high or critical issues are reported. This is a design review; implementation has not started. No corrections are proposed.
 
 Two high-severity findings. No critical findings.

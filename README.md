@@ -9,7 +9,7 @@ The server is disposable: destroying it and recreating it from the code (a *Rebu
 
 ## Status
 
-Design complete, implementation not started. Follow progress on the [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) and its sub-issues.
+In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`). Next: Terraform creates the server (#4). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
 
 ## Where to read
 
@@ -20,6 +20,7 @@ Design complete, implementation not started. Follow progress on the [spec issue]
 | Decisions and why | [docs/adr/](docs/adr/) |
 | Spec and tickets | [Issue #2](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) |
 | Research notes with cited sources | [docs/research/](docs/research/) |
+| Plain-language walkthroughs, one per ticket | [walkthroughs/](walkthroughs/) |
 | How the agent skills in `.claude/skills` use this repo | [AGENTS.md](AGENTS.md) |
 
 ## Research notes

@@ -227,3 +227,6 @@ __marimo__/
 .ripgreprc
 .idea/
 .vscode/
+
+# Local secrets and SSH key written by scripts/wizard.sh. Never commit.
+/secrets/
