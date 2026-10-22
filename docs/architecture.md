@@ -36,7 +36,7 @@ flowchart TB
         subgraph SVC["Service user 'openclaw'  (boundary 5: unprivileged, rootless Podman)"]
             direction TB
             secrets["secrets env file\n(pushed over SSH,\nowner-only)"]
-            gw["OpenClaw gateway\npinned extended-stable tag\nlistens 127.0.0.1:18789 + token\nholds: OpenAI key, Slack tokens,\nsession store, agent workspace"]
+            gw["OpenClaw gateway\npinned stable version\nlistens 127.0.0.1:18789 + token\nholds: OpenAI key, Slack tokens,\nsession store, agent workspace"]
             subgraph SBX["Tool sandboxes  (boundary 6: no network, read-only root, no capabilities)"]
                 sb["exec / read / write / process\nsees only the agent workspace"]
             end
@@ -86,7 +86,7 @@ Two things are deliberately **not** protected, and the design accepts them:
 
 Server-bound secrets reach the server only through the scp push (arrow 2), which copies the server-bound file and nothing else. The Hetzner token is in a separate laptop-only file precisely so that no push can carry it: a read/write cloud token on the server would let a compromised gateway create servers, outside every boundary above and outside the Token Budget. No secret is ever in Terraform state, cloud-init user data (readable from the metadata service by any process on the box), or git.
 
-## The three flows
+## The four flows
 
 **Rebuild** (arrows 1 and 2):
 
@@ -98,13 +98,15 @@ sequenceDiagram
     You->>H: terraform destroy (if a server exists)
     You->>H: terraform apply
     H->>S: create CX23 + firewall (TCP 22) + SSH key, boot Debian 13
-    S->>S: cloud-init: admin user, sshd hardening, unattended-upgrades, Podman, service user, gateway unit
-    Note over S: gateway unit waits, secrets file missing
-    You->>S: scp server-bound secrets file only (port 22, your key)
-    You->>S: restart gateway unit
+    S->>S: cloud-init: admin user, sshd hardening, unattended-upgrades, Podman, service user
+    Note over S: no OpenClaw yet
+    You->>S: push: server-bound secrets file, gateway unit, OpenClaw config (port 22, your key)
+    S->>S: pull the pinned OpenClaw version, start gateway unit
     S->>S: gateway starts under service user, connects outbound to Slack
     You->>S: smoke test over SSH and from outside
 ```
+
+**Upgrade** (arrow 2 only): `scripts/bump-openclaw.sh` moves the pinned version to the latest stable release and runs the static tests; commit, then push. The push replaces the unit and config, pulls the new version and restarts the gateway. Memory and workspace stay. A Rebuild is only needed for changes to the OS itself (cloud-init).
 
 **Chat turn** (phone to reply): phone → Slack → gateway (over the gateway's own outbound websocket, so no inbound port) → OpenAI for the model call → if a tool is needed, either web fetch on the host or a Podman sandbox for shell and files → reply back through Slack. A Routine is the same turn started by the gateway's scheduler instead of by you.
 
@@ -140,7 +142,7 @@ Where this design goes further (checked against the guide on 2026-09-11):
 | Tool sandboxing | Not mentioned, left to the reader | On for every session, no network, workspace only, browser and host-escape tools denied |
 | Secrets | One `.env` on the server, written by hand as root | Laptop-only and server-bound files; a push script that refuses to carry the Hetzner token; never in cloud-init or state |
 | Spending | Not covered | Hard cap on a dedicated OpenAI project, alert at 80 percent, the Token Budget as a named constraint |
-| Versions | Deferred to another page, no pinning strategy | Exact extended-stable tag, bumped only by a commit |
+| Versions | Deferred to another page, no pinning strategy | Latest stable release, pinned exactly; upgrading is a one-line commit and a push |
 | Verification | None | Static tests on the laptop before a server exists, smoke test against the live box after every Rebuild |
 | Recovery and learning | Rebuild means redoing the clicks from memory | Rebuild is two commands and a runbook; every piece of infrastructure ships with a walkthrough |
 
