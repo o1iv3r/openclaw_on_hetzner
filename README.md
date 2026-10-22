@@ -9,7 +9,7 @@ The server is disposable: destroying it and recreating it from the code (a *Rebu
 
 ## Status
 
-In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`). Next: Terraform creates the server (#4). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
+In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`) and Terraform creating a locked-down empty server (#4, see [walkthrough 02](walkthroughs/02-terraform-server.md)). Next: the gateway under Podman (#5). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
 
 ## Where to read
 
