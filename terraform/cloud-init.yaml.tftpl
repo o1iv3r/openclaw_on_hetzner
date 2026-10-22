@@ -1,0 +1,43 @@
+#cloud-config
+# Rendered by Terraform (templatefile) and run once at first boot.
+# No secrets here: any process on the server can read user data from the
+# metadata service. Terraform fills in the dollar-brace placeholders; to keep a
+# literal one, write it with two dollar signs.
+
+users:
+  - name: ${admin_user}
+    groups: [sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+# Hetzner puts the key on root as well; this replaces it with a refusal.
+disable_root: true
+ssh_pwauth: false
+
+package_update: true
+package_upgrade: true
+packages:
+  - unattended-upgrades
+
+write_files:
+  # sshd takes the first value it reads, and drop-ins are read in name order,
+  # so 00- wins over anything the image or cloud-init writes later.
+  - path: /etc/ssh/sshd_config.d/00-hardening.conf
+    permissions: "0644"
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+  # Debian's default policy installs security updates only.
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    permissions: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+runcmd:
+  - sshd -t && systemctl reload ssh
+  - systemctl enable --now unattended-upgrades

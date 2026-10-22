@@ -230,3 +230,14 @@ __marimo__/
 
 # Local secrets and SSH key written by scripts/wizard.sh. Never commit.
 /secrets/
+
+# Terraform: state holds every resource attribute in plain text, and variable
+# files are where secrets tend to end up. The lock file is committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+crash.*.log
