@@ -6,7 +6,7 @@ The code is in `terraform/`. It is short; read it next to this page.
 
 | File | What it holds |
 |---|---|
-| `versions.tf` | Which Terraform and which Hetzner plugin, at exact versions |
+| `versions.tf` | The oldest Terraform that works (1.17), and the exact Hetzner plugin version |
 | `variables.tf` | The two inputs you can change: your SSH key's path and the admin user's name |
 | `main.tf` | The three things we rent: an SSH key, a firewall, a server |
 | `cloud-init.yaml.tftpl` | What the server does to itself the first time it boots |
@@ -44,7 +44,7 @@ The file is a *template*: Terraform fills in `${admin_user}` and `${ssh_public_k
 
 ## Before the first run
 
-1. Install Terraform **1.16.7** exactly; `versions.tf` refuses any other version so an upgrade is always a deliberate change. Follow HashiCorp's [install page](https://developer.hashicorp.com/terraform/install), or download the zip for 1.16.7 from [releases.hashicorp.com](https://releases.hashicorp.com/terraform/1.16.7/), unzip it and put the `terraform` binary on your `PATH`. Check with `terraform version`.
+1. Install Terraform **1.17 or newer** (any 1.x) from HashiCorp's [install page](https://developer.hashicorp.com/terraform/install). Check with `terraform version`. `versions.tf` says `~> 1.17`, meaning "1.17 or later, but not 2.0": HashiCorp keeps 1.x backwards compatible, while a 2.0 could break things and should be a deliberate change. The Hetzner plugin, by contrast, is pinned exactly, because it decides what actually gets created.
 2. For the static tests, install cloud-init (`sudo apt install cloud-init` on Debian/Ubuntu; it does nothing unless the machine boots from a cloud image).
 3. If your SSH key has a passphrase, load it once per session: `ssh-add secrets/id_ed25519`.
 
@@ -97,7 +97,7 @@ Plan: 3 to add, 0 to change, 0 to destroy.
 
 ## When something goes wrong
 
-- **`Unsupported Terraform Core version`**: you have a different Terraform; install 1.16.7.
+- **`Unsupported Terraform Core version`**: your Terraform is older than 1.17 (or a future 2.x); install the latest 1.x.
 - **An error mentioning the token, or `401 Unauthorized`**: `HCLOUD_TOKEN` is not in this shell (repeat step 2), or the token was revoked (re-run the wizard's Hetzner token stage).
 - **An error saying the server type or location is unavailable**: Hetzner is out of cx23 in Falkenstein for the moment. Change `location` in `main.tf` to `nbg1` (Nuremberg, also Germany) and apply again.
 - **`REMOTE HOST IDENTIFICATION HAS CHANGED` when you SSH in**: expected after a Rebuild, because the new server has a new host key at an address you have seen before. Remove the old entry with `ssh-keygen -R <address>`. The smoke test uses a throwaway known-hosts file and is not affected.

@@ -1,6 +1,8 @@
 terraform {
-  # Exact versions: an upgrade is a deliberate commit, like the OpenClaw tag.
-  required_version = "1.16.7"
+  # Any Terraform 1.x from 1.17 on: the CLI keeps 1.x compatible, so upgrading
+  # it needs no commit. The provider is exact, because it decides what gets
+  # created; .terraform.lock.hcl holds its checksums.
+  required_version = "~> 1.17"
 
   required_providers {
     hcloud = {
