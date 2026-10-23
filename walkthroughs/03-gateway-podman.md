@@ -80,16 +80,42 @@ The config is read-only on the server (`OPENCLAW_CONFIG_READONLY=1`): the web UI
 
 ## Looking around on the server
 
+You rarely need this: the web UI goes through `scripts/tunnel.sh`, and changes go through the repo and `scripts/push.sh`. Log in when something seems off.
+
+**1. Log in**, on your laptop, from the repo folder (both paths below are relative to it):
+
 ```bash
-ssh admin@<server>
-cd /; s() { sudo -u openclaw XDG_RUNTIME_DIR=/run/user/$(id -u openclaw) "$@"; }
-s systemctl --user status openclaw-gateway        # running? since when?
-s journalctl --user -u openclaw-gateway -n 50     # its log
-s podman ps                                       # the gateway container
-s podman exec openclaw-gateway openclaw status    # OpenClaw's own view
+ssh -i secrets/id_ed25519 -o IdentitiesOnly=yes \
+  admin@$(terraform -chdir=terraform output -raw ipv4_address)
 ```
 
-(The `cd /` is because `sudo` keeps your current folder, and `openclaw` may not enter `admin`'s home.)
+`IdentitiesOnly` makes SSH offer only this key; without it, keys loaded in your SSH agent are tried first and the server may give up before reaching the right one ("Too many authentication failures"). On the first login SSH asks whether to trust the server's fingerprint: answer `yes`. After a Rebuild the server has a new fingerprint and SSH refuses with "REMOTE HOST IDENTIFICATION HAS CHANGED"; forget the old one with `ssh-keygen -R <address>` and log in again.
+
+**2. Define a shortcut**, on the server, once per login (it is gone when you log out):
+
+```bash
+cd /; s() { sudo -u openclaw XDG_RUNTIME_DIR=/run/user/$(id -u openclaw) "$@"; }
+```
+
+The gateway, its container and its systemd service all belong to the `openclaw` user, so `systemctl`, `journalctl` and `podman` only see them when run as that user. `s <command>` does that. (The `cd /` is because `sudo` keeps your current folder, and `openclaw` may not enter `admin`'s home.)
+
+**3. Look around:**
+
+```bash
+s systemctl --user status openclaw-gateway        # running? since when? (q to quit)
+s journalctl --user -u openclaw-gateway -n 50     # its last 50 log lines
+s journalctl --user -u openclaw-gateway -f        # follow the log live (Ctrl-C to stop)
+s podman ps                                       # the gateway container, "Up ..."
+s podman exec openclaw-gateway openclaw status    # OpenClaw's own view
+s podman exec openclaw-gateway openclaw <command> # any other OpenClaw command
+```
+
+`exit` logs out. Look, don't change: the config on the server is read-only, and the next push replaces anything you edit by hand.
+
+After logging in and defining s (steps 1 and 2), start a shell inside the container:
+```bash
+s podman exec -it openclaw-gateway bash
+```
 
 ## When something goes wrong
 
