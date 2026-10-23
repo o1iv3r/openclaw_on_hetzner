@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Push: installs or upgrades OpenClaw on the server, in one command. Copies the
-# server-bound secrets file, the gateway's Podman unit and image recipe, and the
-# OpenClaw config over SSH, builds the version pinned in config/openclaw-version,
-# and restarts the gateway. Agent memory and workspace stay. Running it again
+# server-bound secrets file, the gateway's Podman unit, the gateway and sandbox
+# image recipes, and the OpenClaw config over SSH, builds the version pinned in
+# config/openclaw-version, and restarts the gateway. Agent memory and workspace stay. Running it again
 # with nothing changed is harmless.
 #
 #   scripts/push.sh            # address from `terraform output`
@@ -48,7 +48,7 @@ bundle=$(mktemp -d)
 trap 'rm -rf "$bundle"' EXIT
 install -m 600 "$SERVER_ENV" "$bundle/server.env"
 printf '%s\n' "$VERSION" >"$bundle/openclaw-version"
-cp config/gateway.Containerfile config/openclaw-gateway.container config/openclaw.json5 \
+cp config/gateway.Containerfile config/sandbox.Containerfile config/openclaw-gateway.container config/openclaw.json5 \
   scripts/server/install-gateway.sh "$bundle/"
 
 echo "Pushing OpenClaw $VERSION to $ADMIN@$HOST"

@@ -146,6 +146,81 @@ else
   fail "gateway runs ${running:-unknown}, config/openclaw-version says $want"
 fi
 
+echo "▸ sandbox and tool policy"
+# oc ARGS: runs the openclaw command line inside the gateway container.
+oc() { as_svc "podman exec -i openclaw-gateway openclaw $*"; }
+# json EXPR: reads the first JSON object on stdin, prints EXPR evaluated on it as j.
+# EXPR is always a literal written in this script; the server's data is only parsed.
+json() { python3 -c 'import json, sys; r = sys.stdin.read(); j = json.loads(r[r.index("{"):r.rindex("}") + 1]); print(eval(sys.argv[1]))' "$1" 2>/dev/null; }
+
+explain=$(oc sandbox explain --json 2>/dev/null)
+got=$(json '"/".join([j["sandbox"]["mode"], j["sandbox"]["backend"], str(j["sandbox"]["sessionIsSandboxed"]), str(j["elevated"]["enabled"])])' <<<"$explain")
+if [[ "$got" == "all/podman/True/False" ]]; then
+  pass "OpenClaw reports: sandbox mode all, Podman backend, main session sandboxed, elevated off"
+else
+  fail "openclaw sandbox explain: mode/backend/sandboxed/elevated = ${got:-unreadable} (expected all/podman/True/False)"
+fi
+
+# OpenClaw's own status card for the main session, from the gateway itself.
+status=$(as_admin "t=\$(sudo grep -oP '^OPENCLAW_GATEWAY_TOKEN=\K.*' /home/$SVC/.config/openclaw/server.env)
+  printf 'Authorization: Bearer %s\n' \"\$t\" | curl -fsS -H @- -H 'Content-Type: application/json' \
+    --data '{\"tool\":\"session_status\",\"args\":{}}' http://127.0.0.1:18789/tools/invoke" 2>/dev/null |
+  json 'j["result"]["content"][0]["text"]')
+if grep -q "OpenClaw $want " <<<"$status" && grep -qE 'Execution: [a-z]+/all' <<<"$status"; then
+  pass "status reports OpenClaw $want and sandboxed execution ($(grep -oE 'Execution: \S+' <<<"$status"))"
+else
+  fail "status does not report OpenClaw $want with execution sandboxed: $(grep -E 'OpenClaw|Execution' <<<"$status" | tr '\n' ' ')"
+fi
+
+effective=$(oc gateway call tools.effective --json --params "'{\"sessionKey\":\"agent:main:main\"}'" 2>/dev/null)
+access=$(json '" ".join(t["id"] + "=" + t["status"] for t in j["toolAccess"]["tools"])' <<<"$effective")
+for tool in browser screen terminal canvas nodes computer gateway plugins sessions_spawn sessions_send subagents; do
+  if grep -qw "$tool=excluded" <<<"$access"; then pass "tool $tool is excluded"; else fail "tool $tool is not excluded (${access:+$(grep -oE "\b$tool=\w+" <<<"$access")})"; fi
+done
+for tool in automations web_fetch exec read write; do
+  if grep -qw "$tool=available" <<<"$access"; then pass "tool $tool is available"; else fail "tool $tool is not available"; fi
+done
+
+# A real tool call through the gateway, without a model: a disabled Routine
+# whose script calls the agent's own exec and read tools, run once by hand and
+# deleted afterwards. The gateway puts exec in the agent's sandbox.
+probe=$(cat <<'JS'
+const sh = await exec({ command: [
+  "echo uid=$(id -u)",
+  "echo caps=$(awk '/^CapEff/ {print $2}' /proc/self/status)",
+  "curl -s -m 5 -o /dev/null http://1.1.1.1 && echo internet=yes || echo internet=no",
+  "test -e /home/openclaw/.config/openclaw/server.env && echo secrets=yes || echo secrets=no",
+  "touch /rootfs-probe 2>/dev/null && echo rootfs=writable || echo rootfs=readonly",
+  "touch /workspace/.smoke && rm /workspace/.smoke && echo workspace=writable || echo workspace=no",
+].join("; ") });
+let outside;
+try { await read({ path: "/home/openclaw/.config/openclaw/server.env" }); outside = "read"; }
+catch (e) { outside = "refused"; }
+return { notify: sh.aggregated + "\nread-outside=" + outside };
+JS
+)
+job=$(oc automations add smoke-test-sandbox-probe --agent main --every 24h --disabled --session isolated \
+  --no-deliver --script - <<<"$probe" 2>/dev/null | json 'j["id"]')
+if [[ -n "$job" ]]; then
+  oc automations run "$job" --wait --wait-timeout 2m >/dev/null 2>&1
+  report=$(oc automations runs --id "$job" 2>/dev/null | json 'j["entries"][0]["summary"]')
+  oc automations rm "$job" >/dev/null 2>&1 || fail "could not remove the probe Routine $job; remove it: openclaw automations rm $job"
+fi
+check() { # check KEY EXPECTED "what"
+  if grep -qx "$1=$2" <<<"$report"; then pass "sandboxed shell: $3"; else fail "sandboxed shell: expected $1=$2, got $(grep -oE "^$1=.*" <<<"$report" || echo nothing)"; fi
+}
+if [[ -z "$report" ]]; then
+  fail "the sandbox probe did not run (job ${job:-not created}); see journalctl --user -u openclaw-gateway"
+else
+  check internet no "cannot reach the internet"
+  check secrets no "cannot see server.env outside the workspace"
+  check read-outside refused "file tool refuses a path outside the workspace"
+  if [[ "$(grep -oP '^uid=\K.*' <<<"$report")" =~ ^[1-9][0-9]*$ ]]; then pass "sandboxed shell: runs as a non-root user"; else fail "sandboxed shell: runs as $(grep '^uid=' <<<"$report")"; fi
+  check caps 0000000000000000 "has no capabilities"
+  check rootfs readonly "root filesystem is read-only"
+  check workspace writable "can write its workspace"
+fi
+
 echo "▸ no Hetzner token on the server"
 # The token goes over stdin and into grep through a file descriptor, so it never
 # appears in a command line on either machine.

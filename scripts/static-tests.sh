@@ -68,6 +68,84 @@ if grep -qiE '(:latest|docker\.sock)' config/openclaw-gateway.container config/g
 fi
 echo "ok"
 
+step "OpenClaw config: validated by OpenClaw $version itself, in a local container"
+# The same check the push runs on the server, so a wrong key fails here first.
+# The config is rendered as the push renders it; the token is a placeholder.
+if command -v podman >/dev/null; then
+  engine=(podman run --userns=keep-id:uid=1000,gid=1000 --user 1000:1000)
+elif command -v docker >/dev/null; then
+  engine=(docker run --user "$(id -u):$(id -g)")
+else
+  echo "needs Podman (or Docker) on this laptop to run OpenClaw's validator: sudo apt install podman" >&2
+  exit 1
+fi
+mkdir -p "$work/state"
+sed "s/{{OPENCLAW_VERSION}}/$version/g" config/openclaw.json5 >"$work/openclaw.json"
+# OpenClaw 2026.10 sometimes fails to read a brand-new state database; the
+# push retries that one error, and so does this.
+for attempt in 1 2 3 4 5; do
+  if out=$("${engine[@]}" --rm --network none \
+    -e OPENCLAW_GATEWAY_TOKEN=static-test-placeholder-not-a-secret -e HOME=/home/node \
+    -e OPENCLAW_STATE_DIR=/v/state -e OPENCLAW_CONFIG_PATH=/v/openclaw.json -e OPENCLAW_CONFIG_READONLY=1 \
+    -v "$work/state:/v/state" -v "$work/openclaw.json:/v/openclaw.json:ro" \
+    "ghcr.io/openclaw/openclaw:$version" openclaw config validate 2>&1); then
+    echo "$out"
+    break
+  fi
+  if ! grep -q 'read failed at' <<<"$out" || ((attempt == 5)); then echo "$out" >&2; exit 1; fi
+done
+
+step "OpenClaw config: sandbox and tool policy as the spec says"
+# Validation proves the keys exist; this proves the security settings are the
+# ones decided in the spec, so a well-formed weakening also fails.
+python3 - "$work/openclaw.json" <<'EOF'
+import json, re, sys
+text = open(sys.argv[1]).read()
+# JSON5 to JSON, enough for this file: comments, unquoted keys, trailing commas.
+text = re.sub(r'^\s*//.*$|\s//[^"\n]*$', "", text, flags=re.M)
+text = re.sub(r'([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:', r'\1"\2":', text)
+text = re.sub(r',(\s*[}\]])', r'\1', text)
+c = json.loads(text)
+sb = c["agents"]["defaults"]["sandbox"]
+t = c["tools"]
+want = [
+    (sb["mode"] == "all", 'sandbox.mode is "all"'),
+    (sb["backend"] == "podman", 'sandbox.backend is "podman"'),
+    (sb["scope"] == "agent", 'sandbox.scope is "agent"'),
+    (sb["workspaceAccess"] == "rw", 'sandbox.workspaceAccess is "rw" (the agent workspace only)'),
+    (sb["docker"]["network"] == "none", 'sandbox network is "none"'),
+    (sb["docker"]["readOnlyRoot"] is True, "sandbox root is read-only"),
+    (sb["docker"]["capDrop"] == ["ALL"], "sandbox drops all capabilities"),
+    (not sb["docker"].get("binds"), "no extra host folders bound into the sandbox"),
+    (re.fullmatch(r"localhost/openclaw-sandbox:\d{4}\.\d+\.\d+", sb["docker"]["image"]), "sandbox image is the prebuilt, pinned one"),
+    (sb["browser"]["enabled"] is False, "sandboxed browser off"),
+    (t["profile"] == "coding", 'tools.profile is "coding"'),
+    (not t.get("allow") and not t.get("alsoAllow"), "no tools added on top of the profile"),
+    (t["exec"]["host"] == "sandbox", "shell runs in the sandbox only"),
+    (t["elevated"]["enabled"] is False, "elevated host escape off"),
+    (t["agentToAgent"]["enabled"] is False, "agent-to-agent off"),
+    (t["sessions"]["visibility"] == "self", "session tools see the current session only"),
+    (t["swarm"]["enabled"] is False, "swarm off"),
+    (set(t["sandbox"]["tools"]) == {"alsoAllow"}, "sandbox tool gate only widened by alsoAllow, its default deny kept"),
+    (set(t["sandbox"]["tools"]["alsoAllow"]) <= {"cron", "web_fetch", "web_search", "memory_search", "memory_get"},
+     "sandbox tool gate opens only Routines, web and memory"),
+]
+for tool in ["group:ui", "group:nodes", "gateway", "plugins", "sessions_spawn", "sessions_send", "subagents"]:
+    want.append((tool in t["deny"], f"{tool} denied"))
+for tool in ["cron", "web_fetch", "web_search", "group:automation", "group:web"]:
+    want.append((tool not in t["deny"], f"{tool} not denied"))
+bad = [msg for ok, msg in want if not ok]
+for msg in bad:
+    print(f"expected: {msg}", file=sys.stderr)
+if bad:
+    sys.exit(1)
+print(f"ok ({len(want)} settings)")
+EOF
+
+step "sandbox image is pinned"
+grep -qE '^FROM docker\.io/library/debian:bookworm-slim@sha256:[0-9a-f]{64}$' config/sandbox.Containerfile
+echo "ok"
+
 step "shell scripts parse"
 for f in scripts/*.sh scripts/server/*.sh; do bash -n "$f"; done
 if command -v shellcheck >/dev/null; then

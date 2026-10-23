@@ -9,7 +9,7 @@ The server is disposable: destroying it and recreating it from the code (a *Rebu
 
 ## Status
 
-In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`) and Terraform creating a locked-down empty server (#4, see [walkthrough 02](walkthroughs/02-terraform-server.md)), and the gateway under rootless Podman with push, upgrade and tunnel (#5, see [walkthrough 03](walkthroughs/03-gateway-podman.md)). Next: sandbox and tool policy (#6). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
+In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`) and Terraform creating a locked-down empty server (#4, see [walkthrough 02](walkthroughs/02-terraform-server.md)), the gateway under rootless Podman with push, upgrade and tunnel (#5, see [walkthrough 03](walkthroughs/03-gateway-podman.md)), and sandboxed tool execution with a locked tool policy (#6, see [walkthrough 04](walkthroughs/04-sandbox-and-tool-policy.md)). Next: Slack and the model (#7). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
 
 ## Where to read
 
@@ -21,7 +21,6 @@ In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`)
 | Spec and tickets | [Issue #2](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) |
 | Research notes with cited sources | [docs/research/](docs/research/) |
 | Plain-language walkthroughs, one per ticket | [walkthroughs/](walkthroughs/) |
-| How the agent skills in `.claude/skills` use this repo | [AGENTS.md](AGENTS.md) |
 
 ## Research notes
 
