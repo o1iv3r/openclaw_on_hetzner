@@ -36,7 +36,7 @@ flowchart TB
         subgraph SVC["Service user 'openclaw'  (boundary 5: unprivileged, rootless Podman)"]
             direction TB
             secrets["secrets env file\n(pushed over SSH,\nowner-only)"]
-            gw["OpenClaw gateway\npinned stable version\nlistens 127.0.0.1:18789 + token\nholds: OpenAI key, Slack tokens,\nsession store, agent workspace"]
+            gw["OpenClaw gateway (container)\npinned stable version\nlistens 127.0.0.1:18789 + token\nholds: OpenAI key, Slack tokens,\nsession store, agent workspace"]
             subgraph SBX["Tool sandboxes  (boundary 6: no network, read-only root, no capabilities)"]
                 sb["exec / read / write / process\nsees only the agent workspace"]
             end
@@ -55,7 +55,7 @@ flowchart TB
     gw -- "outbound websocket\n(socket mode, no inbound port)" --> slack
     gw -- "outbound HTTPS\n(OpenAI key)" --> openai
     gw -- "web_fetch / web_search\n(host side, not sandboxed)" --> web
-    gw -- "podman run\n(rootless)" --> sb
+    gw -- "podman run via the user's\nPodman socket (rootless)" --> sb
 ```
 
 ## The boundaries, and what each one stops
@@ -125,9 +125,9 @@ Nothing here is GitHub-specific; any git host with repo-scoped deploy keys works
 
 With the Vault, the accepted gap "prompt injection cannot reach anything personal" no longer holds for the Internal Agent; the Scope ADR for the Vault must say so.
 
-## What is still open
+## How the gateway reaches Podman
 
-How the gateway process invokes Podman is settled by the spike in ticket #5: either the gateway runs in a container with the service user's Podman socket and client, or it runs natively as a Node process under the service user. Both shapes sit inside boundary 5 and leave the diagram unchanged; only the "OpenClaw gateway" box changes from a container to a process.
+Settled by the spike in #5 (ADR 0001 addendum): the gateway runs in a rootless container built from OpenClaw's official image plus a Podman client, and starts sandboxes through the service user's Podman socket. Holding the socket equals being the service user, so the boundaries above are unchanged. Details: [walkthrough 03](../walkthroughs/03-gateway-podman.md).
 
 ## Compared with OpenClaw's own Hetzner guide
 

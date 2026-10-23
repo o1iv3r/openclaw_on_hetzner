@@ -9,3 +9,7 @@ output "ipv6_address" {
 output "admin_user" {
   value = var.admin_user
 }
+
+output "service_user" {
+  value = var.service_user
+}

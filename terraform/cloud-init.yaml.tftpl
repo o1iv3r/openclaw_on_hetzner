@@ -12,6 +12,11 @@ users:
     lock_passwd: true
     ssh_authorized_keys:
       - ${ssh_public_key}
+  # Runs the gateway and its sandboxes (ADR 0001). No password, no SSH key,
+  # no sudo, no login shell: the admin user reaches it with sudo -u.
+  - name: ${service_user}
+    shell: /usr/sbin/nologin
+    lock_passwd: true
 
 # Hetzner puts the key on root as well; this replaces it with a refusal.
 disable_root: true
@@ -21,6 +26,14 @@ package_update: true
 package_upgrade: true
 packages:
   - unattended-upgrades
+  # Rootless Podman: the engine, the init helper OpenClaw's sandboxes start
+  # with (--init), the user-namespace tools, the rootless network helper, and
+  # a per-user D-Bus so systemd --user can manage containers. No Docker.
+  - podman
+  - catatonit
+  - uidmap
+  - passt
+  - dbus-user-session
 
 write_files:
   # sshd takes the first value it reads, and drop-ins are read in name order,
@@ -41,3 +54,12 @@ write_files:
 runcmd:
   - sshd -t && systemctl reload ssh
   - systemctl enable --now unattended-upgrades
+  # Only the service user reads its home: secrets and agent state live there.
+  - chmod 700 /home/${service_user}
+  # Rootless Podman maps container users onto a range of subordinate IDs.
+  # useradd normally assigns one; add it if it did not.
+  - grep -q '^${service_user}:' /etc/subuid || usermod --add-subuids 200000-265535 ${service_user}
+  - grep -q '^${service_user}:' /etc/subgid || usermod --add-subgids 200000-265535 ${service_user}
+  # Lingering starts the user's systemd at boot, without anyone logged in,
+  # so the gateway unit runs around the clock.
+  - loginctl enable-linger ${service_user}

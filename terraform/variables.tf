@@ -9,3 +9,9 @@ variable "admin_user" {
   type        = string
   default     = "admin"
 }
+
+variable "service_user" {
+  description = "Name of the unprivileged user that runs OpenClaw under rootless Podman."
+  type        = string
+  default     = "openclaw"
+}

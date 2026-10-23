@@ -1,0 +1,48 @@
+# The OpenClaw gateway as a rootless Podman container, run by the service
+# user's systemd (a Quadlet file: Podman turns it into openclaw-gateway.service).
+# scripts/server/install-gateway.sh copies it to ~/.config/containers/systemd/
+# and replaces {{OPENCLAW_VERSION}} with config/openclaw-version.
+# %h is the service user's home, %t its runtime dir, %U:%G its uid and gid.
+
+[Unit]
+Description=OpenClaw gateway (rootless Podman)
+# The secrets arrive with the first push; until then the unit does not start.
+ConditionPathExists=%h/.config/openclaw/server.env
+# The gateway starts tool sandboxes through this socket.
+Requires=podman.socket
+After=podman.socket
+
+[Container]
+Image=localhost/openclaw-gateway:{{OPENCLAW_VERSION}}
+ContainerName=openclaw-gateway
+Pull=never
+# The service user appears inside as the image's "node" user (uid 1000), so
+# the image's home directory is writable and the files the gateway writes on
+# the host belong to the service user.
+UserNS=keep-id:uid=1000,gid=1000
+User=1000:1000
+# The server's own network: the gateway binds 127.0.0.1 exactly as a normal
+# program would, and nothing is published.
+Network=host
+NoNewPrivileges=true
+DropCapability=ALL
+EnvironmentFile=%h/.config/openclaw/server.env
+Environment=HOME=/home/node
+Environment=OPENCLAW_STATE_DIR=%h/.openclaw
+Environment=OPENCLAW_CONFIG_READONLY=1
+Environment=OPENCLAW_NO_RESPAWN=1
+Environment=NPM_CONFIG_CACHE=%h/.openclaw/.npm
+Environment=CONTAINER_HOST=unix:///run/podman/podman.sock
+# State and workspace at the same path as on the host: sandboxes are siblings
+# started by the host's Podman, which resolves mount paths on the host.
+Volume=%h/.openclaw:%h/.openclaw
+Volume=%t/podman/podman.sock:/run/podman/podman.sock
+Exec=node dist/index.js gateway --port 18789
+
+[Service]
+TimeoutStartSec=300
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

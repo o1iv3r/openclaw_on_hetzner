@@ -49,4 +49,31 @@ if ! cloud-init schema --config-file "$work/user-data.yaml" 2>"$work/schema.err"
   exit 1
 fi
 
+cd ..
+
+step "pinned OpenClaw version"
+version=$(tr -d '[:space:]' <config/openclaw-version)
+if [[ ! "$version" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]; then
+  echo "config/openclaw-version must be an exact stable release like 2026.10.6, not '$version'" >&2
+  exit 1
+fi
+echo "$version"
+
+step "gateway unit and image use the pinned version"
+grep -q '^Image=localhost/openclaw-gateway:{{OPENCLAW_VERSION}}$' config/openclaw-gateway.container
+grep -q '^FROM ghcr.io/openclaw/openclaw:${OPENCLAW_VERSION}$' config/gateway.Containerfile
+if grep -qiE '(:latest|docker\.sock)' config/openclaw-gateway.container config/gateway.Containerfile; then
+  echo "no moving tags and no Docker socket in the gateway unit or image" >&2
+  exit 1
+fi
+echo "ok"
+
+step "shell scripts parse"
+for f in scripts/*.sh scripts/server/*.sh; do bash -n "$f"; done
+if command -v shellcheck >/dev/null; then
+  shellcheck -x scripts/*.sh scripts/server/*.sh
+else
+  echo "(shellcheck not installed; syntax check only)"
+fi
+
 printf '\n✓ all static tests passed\n'
