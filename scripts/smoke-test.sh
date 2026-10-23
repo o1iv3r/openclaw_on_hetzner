@@ -93,6 +93,79 @@ else
   fail "unattended-upgrades is not enabled"
 fi
 
+echo "▸ runtime: rootless Podman, no Docker"
+SVC=$(terraform -chdir="$ROOT/terraform" output -raw service_user 2>/dev/null || echo openclaw)
+# as_svc CMD: runs CMD on the server as the service user, with its systemd and Podman.
+as_svc() { as_admin "cd / && sudo -u $SVC XDG_RUNTIME_DIR=/run/user/\$(id -u $SVC) $1"; }
+
+if as_admin 'command -v docker dockerd >/dev/null || systemctl list-unit-files "docker*" --no-legend | grep -q .'; then
+  fail "Docker is installed"
+else
+  pass "no Docker binary or service"
+fi
+if [[ "$(as_svc 'podman info --format "{{.Host.Security.Rootless}}"' 2>/dev/null)" == "true" ]]; then
+  pass "Podman runs rootless as $SVC"
+else
+  fail "Podman is not rootless under $SVC"
+fi
+if [[ "$(as_admin "loginctl show-user $SVC -p Linger --value" 2>/dev/null)" == "yes" ]]; then
+  pass "$SVC has lingering (its services run without a login)"
+else
+  fail "$SVC has no lingering"
+fi
+
+echo "▸ gateway"
+if as_svc 'systemctl --user is-active --quiet openclaw-gateway.service'; then
+  pass "gateway unit is active"
+else
+  fail "gateway unit is not active (run scripts/push.sh; logs: journalctl --user -u openclaw-gateway)"
+fi
+listeners=$(as_admin "ss -Hltn 'sport = :18789'" 2>/dev/null | awk '{print $4}' | sort -u | xargs)
+public=$(tr ' ' '\n' <<<"$listeners" | grep -vE '^(127\.0\.0\.1|\[::1\]):18789$' || true)
+if [[ -n "$listeners" && -z "$public" ]]; then
+  pass "gateway listens on loopback only ($listeners)"
+else
+  fail "gateway listeners on port 18789: ${listeners:-none} (expected 127.0.0.1 or [::1] only)"
+fi
+if as_admin 'curl -fs -o /dev/null http://127.0.0.1:18789/healthz'; then
+  pass "gateway answers on the server's loopback"
+else
+  fail "gateway does not answer on 127.0.0.1:18789"
+fi
+# Port 18789 was probed from outside above with every other port.
+if as_svc 'podman exec openclaw-gateway podman --remote ps --format "{{.Names}}"' 2>/dev/null | grep -qx openclaw-gateway; then
+  pass "gateway reaches Podman (lists containers, itself included)"
+else
+  fail "gateway cannot list Podman containers"
+fi
+want=$(tr -d '[:space:]' <"$ROOT/config/openclaw-version")
+running=$(as_svc 'podman exec openclaw-gateway openclaw --version' 2>/dev/null | grep -oE '[0-9]{4}\.[0-9]+\.[0-9]+' | head -1)
+if [[ "$running" == "$want" ]]; then
+  pass "gateway runs the pinned version $want"
+else
+  fail "gateway runs ${running:-unknown}, config/openclaw-version says $want"
+fi
+
+echo "▸ no Hetzner token on the server"
+# The token goes over stdin and into grep through a file descriptor, so it never
+# appears in a command line on either machine.
+HCLOUD=$(. "$ROOT/secrets/laptop.env" 2>/dev/null && printf '%s' "${HCLOUD_TOKEN:-}")
+if [[ -z "$HCLOUD" ]]; then
+  fail "no HCLOUD_TOKEN in secrets/laptop.env to search for"
+else
+  found=$(printf '%s\n' "$HCLOUD" | as_admin "read -r t; svc=$SVC"'
+    sudo grep -rlsF -f <(printf "%s\n" "$t") "/home/$svc" /etc /var/lib/cloud 2>/dev/null
+    pid=$(cd / && sudo -u $svc XDG_RUNTIME_DIR=/run/user/$(id -u $svc) podman inspect -f "{{.State.Pid}}" openclaw-gateway 2>/dev/null)
+    [[ -n "$pid" ]] && sudo cat /proc/$pid/environ | tr "\0" "\n" | grep -qF -f <(printf "%s\n" "$t") && echo "gateway environment"
+    sudo grep -rlsE "^(export )?HCLOUD_" "/home/$svc" 2>/dev/null
+    true')
+  if [[ -z "$found" ]]; then
+    pass "Hetzner token found nowhere in $SVC's home, the gateway environment, /etc or cloud-init data"
+  else
+    fail "Hetzner token found in: $(tr '\n' ' ' <<<"$found")"
+  fi
+fi
+
 echo
 if ((failures)); then
   echo "✗ $failures check(s) failed"

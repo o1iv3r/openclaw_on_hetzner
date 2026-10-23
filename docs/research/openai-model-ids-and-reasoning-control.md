@@ -2,6 +2,8 @@
 
 Researched 2026-09-10. Primary sources only (OpenAI developer docs, OpenAI announcements, docs.openclaw.ai).
 
+**Update 2026-10-23: the spec now uses `gpt-6-luna`.** The OpenAI project's key lists exactly two models (`GET /v1/models`): `gpt-6-luna` and `gpt-6.1-sol`. The spec (#2) makes `gpt-6-luna` the primary and utility model and allows only those two. The GPT-5.6 findings below are kept for the reasoning-control and chat-command parts, which do not depend on the model generation. Prices and context windows for the GPT-6 models were not researched; that belongs to #7.
+
 ## Summary
 
 - `gpt-5.6-luna` **exists** and is an official OpenAI API model id (cheapest GPT-5.6 tier, $0.20/$0.02/$1.20 per 1M input/cached/output) [3][5].

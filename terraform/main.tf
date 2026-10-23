@@ -8,6 +8,7 @@ locals {
   user_data = templatefile("${path.module}/cloud-init.yaml.tftpl", {
     admin_user     = var.admin_user
     ssh_public_key = local.ssh_public_key
+    service_user   = var.service_user
   })
 }
 

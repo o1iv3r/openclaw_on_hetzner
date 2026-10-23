@@ -9,7 +9,7 @@ The server is disposable: destroying it and recreating it from the code (a *Rebu
 
 ## Status
 
-In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`) and Terraform creating a locked-down empty server (#4, see [walkthrough 02](walkthroughs/02-terraform-server.md)). Next: the gateway under Podman (#5). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
+In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`) and Terraform creating a locked-down empty server (#4, see [walkthrough 02](walkthroughs/02-terraform-server.md)), and the gateway under rootless Podman with push, upgrade and tunnel (#5, see [walkthrough 03](walkthroughs/03-gateway-podman.md)). Next: sandbox and tool policy (#6). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
 
 ## Where to read
 
@@ -28,7 +28,7 @@ In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`)
 - [OpenClaw sandboxing and scoping](docs/research/openclaw-sandboxing-and-scoping.md): architecture, sandbox and tool-policy config, deployment guidance.
 - [Hetzner Terraform provider](docs/research/hetzner-terraform-provider.md): resources, prices, cloud-init, firewall semantics, state.
 - [Signal channel and OpenAI budget](docs/research/signal-channel-and-openai-budget.md): why Slack came first, OpenAI hard spend limits.
-- [OpenAI model ids and reasoning control](docs/research/openai-model-ids-and-reasoning-control.md): the gpt-5.6 family and OpenClaw's chat commands.
+- [OpenAI model ids and reasoning control](docs/research/openai-model-ids-and-reasoning-control.md): the gpt-5.6 family (the spec now uses gpt-6-luna; see the note's update) and OpenClaw's chat commands.
 - [STACKIT model serving](docs/research/stackit-model-serving.md): Qwen3.8 27B on an EU OpenAI-compatible endpoint, and why the Token Budget goes soft there.
 - [EU model providers with spend caps](docs/research/eu-model-providers-with-spend-caps.md): twelve EU providers ranked by hosting, API, price and whether a spend cap really blocks requests.
 - [OpenClaw observability](docs/research/openclaw-observability.md): content-free token and activity metrics via the Prometheus plugin; why traces and log export stay off.

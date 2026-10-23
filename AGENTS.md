@@ -11,17 +11,4 @@ Layout and conventions:
 - `config/`: OpenClaw and Slack configuration committed to the repo.
 - `walkthroughs/NN-<topic>.md`: one per ticket that adds infrastructure, written for a reader with no infrastructure background.
 - Keep docs short and in one place each: the spec states decisions, the walkthroughs explain them, and the research notes hold sources.
-
-## Agent skills
-
-### Issue tracker
-
-Issues live in GitHub Issues on `o1iv3r/openclaw_on_hetzner`, driven via the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-The five canonical triage roles, each label string equal to its name. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+- Issues live on `o1iv3r/openclaw_on_hetzner`; use the `gh` CLI (`gh issue view <n> --comments`).

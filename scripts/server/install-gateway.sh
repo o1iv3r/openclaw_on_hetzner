@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+#
+# Server half of scripts/push.sh: installs what the push copied over and
+# (re)starts the gateway. Runs on the server as root (sudo), from the temporary
+# directory the push unpacked into; everything it starts runs as the service user.
+#
+#   sudo bash install-gateway.sh <dir> <service-user>
+#
+# <dir> holds server.env, openclaw-version, gateway.Containerfile,
+# openclaw-gateway.container and openclaw.json5. Running it twice with the same
+# files changes nothing and does not restart the gateway.
+
+set -euo pipefail
+
+SRC=$1
+SVC=$2
+VERSION=$(<"$SRC/openclaw-version")
+HOME_DIR=$(getent passwd "$SVC" | cut -d: -f6)
+UID_N=$(id -u "$SVC")
+IMAGE=localhost/openclaw-gateway:$VERSION
+UNIT=openclaw-gateway.service
+STATE=$HOME_DIR/.openclaw
+CONF_DIR=$HOME_DIR/.config/openclaw
+QUADLET_DIR=$HOME_DIR/.config/containers/systemd
+VALIDATE_STATE=$HOME_DIR/.cache/openclaw-validate
+
+step() { printf '▸ %s\n' "$1"; }
+
+# Run a command as the service user, with its systemd and Podman reachable.
+# cd / because sudo keeps the caller's directory, which the user cannot enter.
+as_svc() { (cd / && sudo -u "$SVC" XDG_RUNTIME_DIR="/run/user/$UID_N" "$@"); }
+
+# put SRC DEST MODE: copies a file owned by the service user.
+put() { install -o "$SVC" -g "$SVC" -m "$3" "$1" "$2"; }
+
+[[ "$VERSION" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]] || { echo "not an exact version: $VERSION" >&2; exit 1; }
+
+# Everything the gateway reads, and a fingerprint of it before. On a first
+# push none of it exists yet.
+fingerprint() {
+  { cat "$CONF_DIR/server.env" "$STATE/openclaw.json" "$QUADLET_DIR/openclaw-gateway.container" 2>/dev/null || true; } | sha256sum
+}
+before=$(fingerprint)
+
+step "directories (owner-only)"
+install -d -o "$SVC" -g "$SVC" -m 700 "$STATE" "$STATE/workspace" "$HOME_DIR/.config" "$CONF_DIR" \
+  "$HOME_DIR/.config/containers" "$QUADLET_DIR"
+
+step "Podman socket for the gateway"
+as_svc systemctl --user enable --now podman.socket >/dev/null 2>&1
+
+step "gateway image $IMAGE"
+if as_svc podman image exists "$IMAGE"; then
+  echo "already built"
+else
+  put "$SRC/gateway.Containerfile" "$CONF_DIR/gateway.Containerfile" 644
+  as_svc podman build --quiet --format docker --build-arg "OPENCLAW_VERSION=$VERSION" \
+    -t "$IMAGE" -f "$CONF_DIR/gateway.Containerfile" "$CONF_DIR"
+fi
+
+step "config and secrets: validate with OpenClaw $VERSION, then install"
+# Staged next to their final place, and moved in only if valid, so a bad push
+# leaves the running gateway's files as they were.
+trap 'rm -f "$STATE/openclaw.json.new" "$CONF_DIR/server.env.new"' EXIT
+put "$SRC/server.env" "$CONF_DIR/server.env.new" 600
+put "$SRC/openclaw.json5" "$STATE/openclaw.json.new" 600
+# Validated against a scratch state directory: the running gateway holds the
+# real one. OpenClaw 2026.10 sometimes fails to read a brand-new state database
+# ("read failed at ..."), so that one error is retried; once the scratch state
+# exists it no longer happens. A schema error fails at once.
+install -d -o "$SVC" -g "$SVC" -m 700 "$HOME_DIR/.cache" "$VALIDATE_STATE"
+validate() {
+  as_svc podman run --rm --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 --network none \
+    --env-file "$CONF_DIR/server.env.new" -e HOME=/home/node -e OPENCLAW_STATE_DIR=/v/state \
+    -e OPENCLAW_CONFIG_PATH=/v/openclaw.json -e OPENCLAW_CONFIG_READONLY=1 \
+    -v "$VALIDATE_STATE:/v/state" -v "$STATE/openclaw.json.new:/v/openclaw.json:ro" \
+    "$IMAGE" openclaw config validate 2>&1
+}
+for attempt in 1 2 3 4 5; do
+  if out=$(validate); then echo "$out"; break; fi
+  if ! grep -q 'read failed at' <<<"$out" || ((attempt == 5)); then echo "$out" >&2; exit 1; fi
+done
+mv "$CONF_DIR/server.env.new" "$CONF_DIR/server.env"
+mv "$STATE/openclaw.json.new" "$STATE/openclaw.json"
+
+step "systemd unit"
+sed "s/{{OPENCLAW_VERSION}}/$VERSION/g" "$SRC/openclaw-gateway.container" >"$SRC/unit.rendered"
+put "$SRC/unit.rendered" "$QUADLET_DIR/openclaw-gateway.container" 644
+as_svc systemctl --user daemon-reload
+
+if [[ "$(fingerprint)" == "$before" ]] && as_svc systemctl --user is-active --quiet "$UNIT"; then
+  step "nothing changed; gateway keeps running"
+else
+  step "restart $UNIT"
+  as_svc systemctl --user restart "$UNIT"
+fi
+
+step "wait for the gateway to answer on 127.0.0.1:18789"
+for _ in $(seq 1 60); do
+  curl -fs -o /dev/null http://127.0.0.1:18789/healthz && break
+  sleep 3
+done
+if ! curl -fsS -o /dev/null http://127.0.0.1:18789/healthz; then
+  echo "gateway did not become healthy; logs:" >&2
+  as_svc journalctl --user -u "$UNIT" -n 40 --no-pager >&2 || true
+  exit 1
+fi
+echo "healthy: $(as_svc podman exec openclaw-gateway openclaw --version)"
+
+step "remove images of other versions"
+old_images=$(as_svc podman images --format '{{.Repository}}:{{.Tag}}' |
+  grep -E '^(localhost/openclaw-gateway|ghcr.io/openclaw/openclaw):' |
+  grep -vxF -e "$IMAGE" -e "ghcr.io/openclaw/openclaw:$VERSION" || true)
+for old in $old_images; do as_svc podman rmi "$old" >/dev/null && echo "removed $old"; done
+as_svc podman image prune -f >/dev/null

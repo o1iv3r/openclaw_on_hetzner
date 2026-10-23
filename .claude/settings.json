@@ -1,0 +1,5 @@
+{
+  "enabledPlugins": {
+    "claude-security@anthropic-plugin-directory": true
+  }
+}

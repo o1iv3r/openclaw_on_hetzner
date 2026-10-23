@@ -85,4 +85,19 @@ run "agreed_shape" {
     condition     = startswith(local.user_data, "#cloud-config\n")
     error_message = "User data must start with #cloud-config or cloud-init ignores it."
   }
+
+  assert {
+    condition     = length(regexall("(?m)^  - podman$", local.user_data)) == 1 && length(regexall("(?m)^\\s*-\\s*(docker|podman-docker|containerd)", local.user_data)) == 0
+    error_message = "cloud-init installs Podman and never Docker (ADR 0001)."
+  }
+
+  assert {
+    condition     = strcontains(local.user_data, "loginctl enable-linger openclaw")
+    error_message = "The service user needs lingering so the gateway runs without a login."
+  }
+
+  assert {
+    condition     = length(regexall("(?i)openclaw/openclaw|npm install|OPENAI_API_KEY|SLACK_|OPENCLAW_GATEWAY_TOKEN", local.user_data)) == 0
+    error_message = "cloud-init neither installs OpenClaw nor carries a secret: the push does both."
+  }
 }
