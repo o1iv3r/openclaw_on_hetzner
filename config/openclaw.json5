@@ -1,6 +1,7 @@
 // OpenClaw configuration, pushed to ~/.openclaw/openclaw.json on the server.
 // The gateway runs with OPENCLAW_CONFIG_READONLY=1, so this file is the only
-// place to change it: edit, commit, push. Reference:
+// place to change it: edit, commit, push. The push replaces {{OPENCLAW_VERSION}}
+// with config/openclaw-version. Reference:
 // https://docs.openclaw.ai/gateway/configuration-reference
 {
   gateway: {
@@ -18,6 +19,55 @@
     defaults: {
       // A host path: the sandboxes mount it, and the host's Podman resolves it.
       workspace: "/home/openclaw/.openclaw/workspace",
+      // Every session's shell, file and process tools run in a Podman container
+      // (walkthroughs/04). One container per agent, kept between turns.
+      sandbox: {
+        mode: "all",
+        backend: "podman",
+        scope: "agent",
+        // The agent workspace, mounted read-write at /workspace, and nothing else.
+        workspaceAccess: "rw",
+        docker: {
+          // Built by the push from config/sandbox.Containerfile.
+          image: "localhost/openclaw-sandbox:{{OPENCLAW_VERSION}}",
+          network: "none",
+          readOnlyRoot: true,
+          capDrop: ["ALL"],
+        },
+        // Podman cannot run OpenClaw's sandboxed browser (ADR 0001).
+        browser: { enabled: false },
+      },
+    },
+  },
+  tools: {
+    // Files, shell, web, memory, Routines (cron), minus the denials below.
+    profile: "coding",
+    deny: [
+      "group:ui", // browser, screen, terminal, canvas, ...
+      "group:nodes", // paired devices, computer use
+      "gateway", // the agent may not update or reconfigure OpenClaw
+      "plugins", // nor install plugins: they run inside the gateway, outside the sandbox
+      "sessions_spawn", // no spawning other sessions
+      "sessions_send", // no messages into other sessions
+      "sessions_yield",
+      "subagents",
+      "conversations_send",
+      "conversations_turn",
+    ],
+    // Shell runs in the sandbox or not at all, never on the gateway's host.
+    exec: { host: "sandbox" },
+    fs: { workspaceOnly: true },
+    // The "/elevated" escape to run shell on the host stays off.
+    elevated: { enabled: false },
+    agentToAgent: { enabled: false },
+    // Session tools see the current session only.
+    sessions: { visibility: "self" },
+    swarm: { enabled: false },
+    // Sandboxed sessions (all of them) get a second, narrower tool gate. These
+    // run on the gateway, not in the sandbox, and are needed: Routines, web
+    // search and fetch, the agent's memory. Everything else keeps its default.
+    sandbox: {
+      tools: { alsoAllow: ["cron", "web_fetch", "web_search", "memory_search", "memory_get"] },
     },
   },
 }

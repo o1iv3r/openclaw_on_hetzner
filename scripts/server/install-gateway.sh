@@ -7,7 +7,7 @@
 #   sudo bash install-gateway.sh <dir> <service-user>
 #
 # <dir> holds server.env, openclaw-version, gateway.Containerfile,
-# openclaw-gateway.container and openclaw.json5. Running it twice with the same
+# sandbox.Containerfile, openclaw-gateway.container and openclaw.json5. Running it twice with the same
 # files changes nothing and does not restart the gateway.
 
 set -euo pipefail
@@ -18,6 +18,7 @@ VERSION=$(<"$SRC/openclaw-version")
 HOME_DIR=$(getent passwd "$SVC" | cut -d: -f6)
 UID_N=$(id -u "$SVC")
 IMAGE=localhost/openclaw-gateway:$VERSION
+SANDBOX_IMAGE=localhost/openclaw-sandbox:$VERSION
 UNIT=openclaw-gateway.service
 STATE=$HOME_DIR/.openclaw
 CONF_DIR=$HOME_DIR/.config/openclaw
@@ -58,12 +59,23 @@ else
     -t "$IMAGE" -f "$CONF_DIR/gateway.Containerfile" "$CONF_DIR"
 fi
 
+step "sandbox image $SANDBOX_IMAGE"
+# Prebuilt here, so a sandbox never needs network or root to start.
+if as_svc podman image exists "$SANDBOX_IMAGE"; then
+  echo "already built"
+else
+  put "$SRC/sandbox.Containerfile" "$CONF_DIR/sandbox.Containerfile" 644
+  as_svc podman build --quiet --format docker \
+    -t "$SANDBOX_IMAGE" -f "$CONF_DIR/sandbox.Containerfile" "$CONF_DIR"
+fi
+
 step "config and secrets: validate with OpenClaw $VERSION, then install"
 # Staged next to their final place, and moved in only if valid, so a bad push
 # leaves the running gateway's files as they were.
 trap 'rm -f "$STATE/openclaw.json.new" "$CONF_DIR/server.env.new"' EXIT
 put "$SRC/server.env" "$CONF_DIR/server.env.new" 600
-put "$SRC/openclaw.json5" "$STATE/openclaw.json.new" 600
+sed "s/{{OPENCLAW_VERSION}}/$VERSION/g" "$SRC/openclaw.json5" >"$SRC/openclaw.rendered"
+put "$SRC/openclaw.rendered" "$STATE/openclaw.json.new" 600
 # Validated against a scratch state directory: the running gateway holds the
 # real one. OpenClaw 2026.10 sometimes fails to read a brand-new state database
 # ("read failed at ..."), so that one error is retried; once the scratch state
@@ -91,8 +103,18 @@ as_svc systemctl --user daemon-reload
 if [[ "$(fingerprint)" == "$before" ]] && as_svc systemctl --user is-active --quiet "$UNIT"; then
   step "nothing changed; gateway keeps running"
 else
-  step "restart $UNIT"
-  as_svc systemctl --user restart "$UNIT"
+  step "restart $UNIT, removing sandboxes made with the old settings"
+  as_svc systemctl --user stop "$UNIT"
+  # Running sandboxes keep the image and settings they were made with, so they
+  # go; the next tool call makes a new one. Only containers are removed, the
+  # workspace stays. OpenClaw does this only while the gateway is stopped, from
+  # the gateway image with the same state, socket and paths as the unit.
+  as_svc podman run --rm --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 --network none \
+    --env-file "$CONF_DIR/server.env" -e HOME=/home/node -e OPENCLAW_STATE_DIR="$STATE" \
+    -e OPENCLAW_CONFIG_READONLY=1 -e CONTAINER_HOST=unix:///run/podman/podman.sock \
+    -v "$STATE:$STATE" -v "/run/user/$UID_N/podman/podman.sock:/run/podman/podman.sock" \
+    "$IMAGE" openclaw sandbox recreate --all --force
+  as_svc systemctl --user start "$UNIT"
 fi
 
 step "wait for the gateway to answer on 127.0.0.1:18789"
@@ -109,7 +131,7 @@ echo "healthy: $(as_svc podman exec openclaw-gateway openclaw --version)"
 
 step "remove images of other versions"
 old_images=$(as_svc podman images --format '{{.Repository}}:{{.Tag}}' |
-  grep -E '^(localhost/openclaw-gateway|ghcr.io/openclaw/openclaw):' |
-  grep -vxF -e "$IMAGE" -e "ghcr.io/openclaw/openclaw:$VERSION" || true)
+  grep -E '^(localhost/openclaw-(gateway|sandbox)|ghcr.io/openclaw/openclaw):' |
+  grep -vxF -e "$IMAGE" -e "$SANDBOX_IMAGE" -e "ghcr.io/openclaw/openclaw:$VERSION" || true)
 for old in $old_images; do as_svc podman rmi "$old" >/dev/null && echo "removed $old"; done
 as_svc podman image prune -f >/dev/null
