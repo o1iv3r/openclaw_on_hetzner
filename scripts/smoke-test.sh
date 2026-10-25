@@ -181,6 +181,21 @@ done
 for tool in automations web_fetch exec read write; do
   if grep -qw "$tool=available" <<<"$access"; then pass "tool $tool is available"; else fail "tool $tool is not available"; fi
 done
+# Keyword-only memory search: no embedding model, so nothing to pause on.
+memory=$(oc memory status --agent main 2>&1)
+if grep -qiE 'paused|embeddings failed' <<<"$memory"; then
+  fail "memory search is not working: $(grep -iE -m1 'paused|embeddings failed' <<<"$memory")"
+else
+  pass "memory search runs (keywords only, no embedding model)"
+fi
+# OpenClaw keeps the Heartbeat's job when it is turned off, but disabled.
+heartbeats=$(oc automations list --all --json 2>/dev/null |
+  json '" ".join(x["name"] for x in j["jobs"] if x["payload"]["kind"] == "heartbeat" and x["enabled"]) or "none"')
+if [[ "$heartbeats" == "none" ]]; then
+  pass "no Heartbeat runs on a schedule"
+else
+  fail "Heartbeat jobs enabled: ${heartbeats:-unreadable} (expected none; agents.defaults.heartbeat.every is \"0m\")"
+fi
 visible=$(oc skills list --json 2>/dev/null | json '" ".join(sorted(s["name"] for s in j["skills"] if s["modelVisible"]))')
 if [[ "$visible" == "block-kit slack weather" ]]; then
   pass "the prompt lists only the block-kit, slack and weather skills"

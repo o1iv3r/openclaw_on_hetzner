@@ -18,6 +18,8 @@ Two views, and they answer different questions. OpenClaw counts what it sent; Op
 
 **Keeping a conversation small.** Every turn resends the conversation so far, so a long one costs more per message. `/openclaw /new` archives it and starts an empty one (`/openclaw /new sol` starts it on Sol), without a model call. `/openclaw /compact` keeps going with a summary in place of the history; writing the summary is one model call. Your Slack DM and the web UI's chat are the same conversation.
 
+**Scheduled turns you did not ask for.** OpenClaw ships a Heartbeat, an agent turn every 30 minutes in your conversation. The config turns it off (`agents.defaults.heartbeat.every: "0m"`), and the smoke test checks that it stays off. One built-in job stays on: *Memory Dreaming Promotion*, one turn a day at 03:00 UTC, which moves often-recalled notes into the agent's `MEMORY.md`. `s podman exec openclaw-gateway openclaw automations list --all` shows every scheduled job, yours and OpenClaw's.
+
 These are estimates: OpenClaw multiplies tokens by its price table. They miss calls made outside OpenClaw with the same key (there should be none) and can lag OpenAI's prices.
 
 **From OpenAI** (what is billed): [platform.openai.com/usage](https://platform.openai.com/usage), filtered to the project the wizard created. It shows spend per day and per model, usually a few minutes to an hour behind. The month's total there is what the hard limit compares against.
@@ -46,8 +48,11 @@ Run after every Rebuild, and after a push that touched Slack or the model. Recor
 
 | Check | How | Last done |
 |---|---|---|
-| OpenAI hard limit and 80 percent alert are on the project | Section above | |
+| OpenAI hard limit and 80 percent alert are on the project | Section above | 25.10.2026 |
 | A Slack message from your phone gets a reply | Walkthrough 05, "Check it yourself", 1 | 25.10.2026 |
 | Thinking level and model switch take effect | Walkthrough 05, 2 to 5 | 25.10.2026 |
 | A model outside the allowlist is refused | Walkthrough 05, 6 | 25.10.2026 |
-| A second Slack user gets no reply | Walkthrough 05, 7 |  |
+| A second Slack user gets no reply | Walkthrough 05, 7 | 25.10.2026 |
+| A Routine asked for in Slack runs on schedule and posts its summary | Ask for a daily correctiv.org headline summary | 25.10.2026 |
+| Routines can be listed and cancelled from Slack; a cancelled one stays quiet | Ask for the list, cancel one | 25.10.2026 |
+| A pasted recipe yields a shopping list | Paste a recipe | 25.10.2026 |
