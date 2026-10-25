@@ -36,6 +36,17 @@
       configWrites: false,
     },
   },
+  commands: {
+    // The command owner: the operator's Slack account. Owner-only tools, of
+    // which the agent keeps only automations (Routines), and owner-only chat
+    // commands work in turns the operator starts, and in no one else's.
+    ownerAllowFrom: ["slack:${SLACK_OPERATOR_USER_ID}"],
+  },
+  memory: {
+    // Memory search by keywords only. Embeddings would need an OpenAI
+    // embedding model, and the project's key may use the two chat models only.
+    search: { provider: "none" },
+  },
   plugins: {
     // Slack is OpenClaw's official @openclaw/slack plugin, not part of the
     // image. The push installs it at the pinned version; OpenClaw loads it only
@@ -55,6 +66,10 @@
       utilityModel: "openai/gpt-6-luna",
       // Per message (/think:high) or per session (/openclaw /think high) it can change.
       thinkingDefault: "medium",
+      // OpenClaw's built-in Heartbeat is an agent turn every 30 minutes in the
+      // Slack conversation, a Routine nobody asked for. "0m" turns it off; the
+      // agent's own Routines are unaffected.
+      heartbeat: { every: "0m" },
       // /model accepts these two and refuses everything else.
       modelPolicy: { allow: ["openai/gpt-6-luna", "openai/gpt-6.1-sol"] },
       // Both run on OpenClaw's own agent loop, the one whose tools the sandbox

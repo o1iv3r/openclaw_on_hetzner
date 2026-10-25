@@ -143,6 +143,7 @@ want += [
     (all(m["agentRuntime"] == {"id": "openclaw"} for m in d["models"].values()),
      "both models run on OpenClaw's own runtime (not the Codex harness)"),
     (not d.get("modelSelectionScope"), "/model changes only the session"),
+    (d["heartbeat"] == {"every": "0m"}, "the built-in Heartbeat is off"),
 ]
 slack = c["channels"]["slack"]
 want += [
@@ -154,8 +155,8 @@ want += [
     (not slack.get("channels") and not slack.get("accounts"), "no Slack channel entries or extra accounts"),
     (slack["botToken"]["source"] == "env" and slack["appToken"]["source"] == "env", "Slack tokens come from server.env, not this file"),
     (c["plugins"] == {"entries": {"slack": {"enabled": True}}}, "the Slack plugin is the only plugin the config trusts"),
-    (not c.get("commands", {}).get("allowFrom") and not c.get("commands", {}).get("ownerAllowFrom"),
-     "no extra command senders or owners"),
+    (not c.get("commands", {}).get("allowFrom"), "no extra command senders"),
+    (c["commands"]["ownerAllowFrom"] == ["slack:${SLACK_OPERATOR_USER_ID}"], "the operator's Slack account is the only command owner"),
 ]
 for tool in ["group:ui", "group:nodes", "gateway", "plugins", "sessions_spawn", "sessions_send", "subagents",
              "secrets", "skill_workshop", "image_generate"]:
