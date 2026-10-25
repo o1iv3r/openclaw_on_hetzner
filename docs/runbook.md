@@ -1,0 +1,53 @@
+# Runbook
+
+What to do, and check, on the live system. The Rebuild drill and the rest of the manual checklist come with #9. Shortcut used below, from walkthrough 03: `s` runs a command on the server as the service user.
+
+## Reading token usage
+
+Two views, and they answer different questions. OpenClaw counts what it sent; OpenAI counts what it bills, and only OpenAI's number counts against the Token Budget.
+
+**From OpenClaw** (estimates from its own session logs):
+
+| Where | What it shows |
+|---|---|
+| `/openclaw /status` in Slack | This conversation: model, thinking level, tokens in context, estimated cost |
+| `/openclaw /usage cost` in Slack | Estimated cost today, last 30 days, and this conversation |
+| `/openclaw /usage tokens` in Slack | Adds a token line under every reply from now on; `/openclaw /usage off` removes it |
+| Web UI → **Usage** (`scripts/tunnel.sh`) | Tokens and estimated cost per day, session and model, last 30 days by default |
+| `s podman exec openclaw-gateway openclaw gateway usage-cost` | The same totals on the command line |
+
+**Keeping a conversation small.** Every turn resends the conversation so far, so a long one costs more per message. `/openclaw /new` archives it and starts an empty one (`/openclaw /new sol` starts it on Sol), without a model call. `/openclaw /compact` keeps going with a summary in place of the history; writing the summary is one model call. Your Slack DM and the web UI's chat are the same conversation.
+
+These are estimates: OpenClaw multiplies tokens by its price table. They miss calls made outside OpenClaw with the same key (there should be none) and can lag OpenAI's prices.
+
+**From OpenAI** (what is billed): [platform.openai.com/usage](https://platform.openai.com/usage), filtered to the project the wizard created. It shows spend per day and per model, usually a few minutes to an hour behind. The month's total there is what the hard limit compares against.
+
+## Monthly check: OpenAI hard limit and 80 percent alert
+
+The Token Budget is enforced by OpenAI, not by anything on the server, so it is checked by hand: after a Rebuild, after any change in the OpenAI dashboard, and once a month.
+
+1. `grep OPENAI_ secrets/laptop.env` shows the values you entered in the wizard: `OPENAI_HARD_LIMIT_USD` (suggested 11) and `OPENAI_ALERT_USD` (80 percent of it, 8.80).
+2. Open [platform.openai.com](https://platform.openai.com/settings/organization/projects), switch to the project `openclaw-hetzner` (project picker, top left) → **Project settings** → **Limits**.
+3. Under **Spend**: **Enforce a hard limit** is on, and the limit equals `OPENAI_HARD_LIMIT_USD`. This is what makes requests fail with `429 project_spend_limit_exceeded` once the month's spend reaches it. A limit on the organization instead of the project does not count: it would also stop your other projects, and nothing records it.
+4. The **alert** is saved and equals `OPENAI_ALERT_USD`. An alert only sends an e-mail; it does not stop anything.
+5. The key sees only the two models the config allows. This lists them without printing the key:
+
+   ```bash
+   ( . secrets/server.env; printf 'Authorization: Bearer %s\n' "$OPENAI_API_KEY" ) |
+     curl -fsS -H @- https://api.openai.com/v1/models | python3 -c 'import json,sys; print(sorted(m["id"] for m in json.load(sys.stdin)["data"]))'
+   ```
+
+   Expected: `['gpt-6-luna', 'gpt-6.1-sol']`, the same as `modelPolicy.allow` in `config/openclaw.json5`. More models mean the key's or project's model restriction was widened; OpenClaw's allowlist still holds, but the second fence is gone.
+6. Record the check in the table below with the date. If anything differs, fix it in the dashboard, or re-run the wizard's OpenAI stage so `laptop.env` matches what is set.
+
+## Manual checklist
+
+Run after every Rebuild, and after a push that touched Slack or the model. Record the date and result.
+
+| Check | How | Last done |
+|---|---|---|
+| OpenAI hard limit and 80 percent alert are on the project | Section above | |
+| A Slack message from your phone gets a reply | Walkthrough 05, "Check it yourself", 1 | 25.10.2026 |
+| Thinking level and model switch take effect | Walkthrough 05, 2 to 5 | 25.10.2026 |
+| A model outside the allowlist is refused | Walkthrough 05, 6 | 25.10.2026 |
+| A second Slack user gets no reply | Walkthrough 05, 7 |  |

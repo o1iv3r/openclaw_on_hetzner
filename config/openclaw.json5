@@ -1,7 +1,8 @@
 // OpenClaw configuration, pushed to ~/.openclaw/openclaw.json on the server.
 // The gateway runs with OPENCLAW_CONFIG_READONLY=1, so this file is the only
 // place to change it: edit, commit, push. The push replaces {{OPENCLAW_VERSION}}
-// with config/openclaw-version. Reference:
+// with config/openclaw-version; OpenClaw itself replaces ${VAR} with the value
+// from server.env. The OpenAI key is read from OPENAI_API_KEY there. Reference:
 // https://docs.openclaw.ai/gateway/configuration-reference
 {
   gateway: {
@@ -15,8 +16,49 @@
       token: { source: "env", provider: "default", id: "OPENCLAW_GATEWAY_TOKEN" },
     },
   },
+  channels: {
+    // Socket Mode: the gateway dials out to Slack over a websocket, so the
+    // server needs no inbound port (walkthroughs/05). Tokens come from server.env.
+    slack: {
+      enabled: true,
+      mode: "socket",
+      appToken: { source: "env", provider: "default", id: "SLACK_APP_TOKEN" },
+      botToken: { source: "env", provider: "default", id: "SLACK_BOT_TOKEN" },
+      // Direct messages from the operator only; anyone else is ignored, with
+      // no pairing code. The ID is substituted from server.env at start.
+      dmPolicy: "allowlist",
+      allowFrom: ["${SLACK_OPERATOR_USER_ID}"],
+      // No channels and no group DMs: the agent talks in one DM.
+      groupPolicy: "disabled",
+      // Slack keeps messages that start with "/" for itself, so OpenClaw's
+      // chat commands go through the app's one command: /openclaw /think high
+      slashCommand: { enabled: true, name: "openclaw" },
+      configWrites: false,
+    },
+  },
+  plugins: {
+    // Slack is OpenClaw's official @openclaw/slack plugin, not part of the
+    // image. The push installs it at the pinned version; OpenClaw loads it only
+    // when the config trusts it by name.
+    entries: { slack: { enabled: true } },
+  },
   agents: {
     defaults: {
+      // Model ids are the two the OpenAI project's key may use (#2).
+      model: { primary: "openai/gpt-6-luna" },
+      // Set explicitly: OpenClaw's own utility default for OpenAI is another model.
+      utilityModel: "openai/gpt-6-luna",
+      // Per message (/think:high) or per session (/openclaw /think high) it can change.
+      thinkingDefault: "medium",
+      // /model accepts these two and refuses everything else.
+      modelPolicy: { allow: ["openai/gpt-6-luna", "openai/gpt-6.1-sol"] },
+      // Both run on OpenClaw's own agent loop, the one whose tools the sandbox
+      // below confines. With the runtime unset, OpenClaw may hand an OpenAI
+      // turn to its bundled Codex harness instead.
+      models: {
+        "openai/gpt-6-luna": { alias: "luna", agentRuntime: { id: "openclaw" } },
+        "openai/gpt-6.1-sol": { alias: "sol", agentRuntime: { id: "openclaw" } },
+      },
       // A host path: the sandboxes mount it, and the host's Podman resolves it.
       workspace: "/home/openclaw/.openclaw/workspace",
       // Every session's shell, file and process tools run in a Podman container

@@ -100,11 +100,37 @@ sed "s/{{OPENCLAW_VERSION}}/$VERSION/g" "$SRC/openclaw-gateway.container" >"$SRC
 put "$SRC/unit.rendered" "$QUADLET_DIR/openclaw-gateway.container" 644
 as_svc systemctl --user daemon-reload
 
-if [[ "$(fingerprint)" == "$before" ]] && as_svc systemctl --user is-active --quiet "$UNIT"; then
+# The Slack channel is a plugin OpenClaw installs from npm into its state
+# directory, so it is not in the image and a Rebuild loses it. Pinned to the
+# OpenClaw version; the config's plugins.entries.slack trusts it.
+SLACK_PLUGIN=@openclaw/slack@$VERSION
+slack_installed() {
+  local pkg
+  for pkg in "$STATE"/npm/projects/openclaw-slack-*/node_modules/@openclaw/slack/package.json; do
+    [[ -f "$pkg" ]] && python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$pkg"
+  done
+}
+slack_ok() { slack_installed | grep -qxF "$VERSION"; }
+
+if [[ "$(fingerprint)" == "$before" ]] && slack_ok && as_svc systemctl --user is-active --quiet "$UNIT"; then
   step "nothing changed; gateway keeps running"
 else
   step "restart $UNIT, removing sandboxes made with the old settings"
   as_svc systemctl --user stop "$UNIT"
+  if ! slack_ok; then
+    step "Slack plugin $SLACK_PLUGIN"
+    # The gateway's config is read-only, and installing writes to the config,
+    # so the install gets a throwaway copy; the real config already enables it.
+    scratch=$(as_svc mktemp -d -p "$HOME_DIR/.cache")
+    as_svc cp "$STATE/openclaw.json" "$scratch/openclaw.json"
+    as_svc podman run --rm --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 \
+      --env-file "$CONF_DIR/server.env" -e HOME=/home/node -e OPENCLAW_STATE_DIR="$STATE" \
+      -e OPENCLAW_CONFIG_PATH=/v/openclaw.json -e NPM_CONFIG_CACHE="$STATE/.npm" \
+      -v "$STATE:$STATE" -v "$scratch:/v" \
+      "$IMAGE" openclaw plugins install "npm:$SLACK_PLUGIN" 2>&1 | grep -vF 'Config write will strip'
+    rm -rf "$scratch"
+    slack_ok || { echo "Slack plugin not at $VERSION after install" >&2; exit 1; }
+  fi
   # Running sandboxes keep the image and settings they were made with, so they
   # go; the next tool call makes a new one. Only containers are removed, the
   # workspace stays. OpenClaw does this only while the gateway is stopped, from
