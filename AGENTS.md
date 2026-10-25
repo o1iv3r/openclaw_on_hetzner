@@ -2,7 +2,7 @@
 
 ## Handover
 
-Before any ticket, read `README.md` (status, map of the docs), `CONTEXT.md`, and `docs/architecture.md`. Then read the ADRs and research notes for the area you are about to touch. Work lives in GitHub Issues: spec #2, plus one ticket per slice; take them in their "Blocked by" order.
+Before any ticket, read `README.md` (map of the docs), `CONTEXT.md`, and `docs/architecture.md`. Then read the ADRs and research notes for the area you are about to touch. Work lives in GitHub Issues: spec #2, plus one ticket per slice; take them in their "Blocked by" order.
 
 Layout and conventions:
 
