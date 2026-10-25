@@ -18,3 +18,5 @@ Terraform manages only Hetzner Cloud resources: the server, its firewall, and th
 
 - Changing anything inside the server means editing cloud-init or the container definitions and doing a Rebuild, not patching the live box. This is deliberate.
 - cloud-init runs once; drift after first boot is not corrected by Terraform.
+
+Revisited on 2026-10-25, kept: `scripts/push.sh` already re-applies config to a running server idempotently, so Ansible would add a third tool for one disposable server without a matching gain (#1).
