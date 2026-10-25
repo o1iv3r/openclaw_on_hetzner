@@ -221,6 +221,35 @@ else
   check workspace writable "can write its workspace"
 fi
 
+echo "▸ Slack and model"
+# None of these calls the model, so they spend no tokens.
+slack=$(oc channels status --json 2>/dev/null | json '"/".join([j["channels"]["slack"]["mode"], str(j["channels"]["slack"]["running"]), str(j["channels"]["slack"]["connected"])])')
+if [[ "$slack" == "socket/True/True" ]]; then
+  pass "Slack is connected in Socket Mode (outbound only; port 22 is still the only one answering)"
+else
+  fail "Slack mode/running/connected = ${slack:-unreadable} (expected socket/True/True; openclaw channels status)"
+fi
+# $status is the session status card read in the sandbox checks above.
+for want_line in "Model: openai/gpt-6-luna" "Runtime: OpenClaw Default" "think medium"; do
+  if grep -qF "$want_line" <<<"$status"; then pass "status reports: $want_line"; else fail "status does not report: $want_line"; fi
+done
+# A model switch on a throwaway session: one outside the allowlist is refused,
+# the other allowed model is accepted. The session is deleted afterwards.
+patch() { oc gateway call sessions.patch --json --params "'{\"key\":\"agent:main:smoke-test-model\",\"model\":\"$1\"}'" 2>&1; }
+refused=$(patch openai/gpt-6-sol)
+if grep -qF 'model not allowed: openai/gpt-6-sol' <<<"$refused"; then
+  pass "switching to a model outside the allowlist is refused"
+else
+  fail "a switch to openai/gpt-6-sol was not refused with 'model not allowed'"
+fi
+if [[ "$(patch openai/gpt-6.1-sol | json 'j["ok"]')" == "True" ]]; then
+  pass "switching to openai/gpt-6.1-sol is accepted"
+else
+  fail "a switch to openai/gpt-6.1-sol was not accepted"
+fi
+oc gateway call sessions.delete --json --params "'{\"key\":\"agent:main:smoke-test-model\"}'" >/dev/null 2>&1 ||
+  fail "could not delete the session agent:main:smoke-test-model"
+
 echo "▸ no Hetzner token on the server"
 # The token goes over stdin and into grep through a file descriptor, so it never
 # appears in a command line on either machine.

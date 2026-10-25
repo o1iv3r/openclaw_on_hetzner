@@ -70,7 +70,7 @@ echo "ok"
 
 step "OpenClaw config: validated by OpenClaw $version itself, in a local container"
 # The same check the push runs on the server, so a wrong key fails here first.
-# The config is rendered as the push renders it; the token is a placeholder.
+# The config is rendered as the push renders it; the secrets are placeholders.
 if command -v podman >/dev/null; then
   engine=(podman run --userns=keep-id:uid=1000,gid=1000 --user 1000:1000)
 elif command -v docker >/dev/null; then
@@ -85,7 +85,9 @@ sed "s/{{OPENCLAW_VERSION}}/$version/g" config/openclaw.json5 >"$work/openclaw.j
 # push retries that one error, and so does this.
 for attempt in 1 2 3 4 5; do
   if out=$("${engine[@]}" --rm --network none \
-    -e OPENCLAW_GATEWAY_TOKEN=static-test-placeholder-not-a-secret -e HOME=/home/node \
+    -e OPENCLAW_GATEWAY_TOKEN=static-test-placeholder-not-a-secret -e OPENAI_API_KEY=sk-proj-placeholder \
+    -e SLACK_APP_TOKEN=xapp-placeholder -e SLACK_BOT_TOKEN=xoxb-placeholder -e SLACK_OPERATOR_USER_ID=U0PLACEHOLD \
+    -e HOME=/home/node \
     -e OPENCLAW_STATE_DIR=/v/state -e OPENCLAW_CONFIG_PATH=/v/openclaw.json -e OPENCLAW_CONFIG_READONLY=1 \
     -v "$work/state:/v/state" -v "$work/openclaw.json:/v/openclaw.json:ro" \
     "ghcr.io/openclaw/openclaw:$version" openclaw config validate 2>&1); then
@@ -95,9 +97,9 @@ for attempt in 1 2 3 4 5; do
   if ! grep -q 'read failed at' <<<"$out" || ((attempt == 5)); then echo "$out" >&2; exit 1; fi
 done
 
-step "OpenClaw config: sandbox and tool policy as the spec says"
-# Validation proves the keys exist; this proves the security settings are the
-# ones decided in the spec, so a well-formed weakening also fails.
+step "OpenClaw config: sandbox, tool policy, model and Slack as the spec says"
+# Validation proves the keys exist; this proves the settings are the ones
+# decided in the spec, so a well-formed weakening or a model swap also fails.
 python3 - "$work/openclaw.json" <<'EOF'
 import json, re, sys
 text = open(sys.argv[1]).read()
@@ -129,6 +131,31 @@ want = [
     (set(t["sandbox"]["tools"]) == {"alsoAllow"}, "sandbox tool gate only widened by alsoAllow, its default deny kept"),
     (set(t["sandbox"]["tools"]["alsoAllow"]) <= {"cron", "web_fetch", "web_search", "memory_search", "memory_get"},
      "sandbox tool gate opens only Routines, web and memory"),
+]
+d = c["agents"]["defaults"]
+models = ["openai/gpt-6-luna", "openai/gpt-6.1-sol"]
+want += [
+    (d["model"] == {"primary": "openai/gpt-6-luna"}, "primary model is openai/gpt-6-luna, with no fallbacks"),
+    (d["utilityModel"] == "openai/gpt-6-luna", "utility model is openai/gpt-6-luna"),
+    (d["thinkingDefault"] == "medium", 'thinking default is "medium"'),
+    (d["modelPolicy"]["allow"] == models, "model allowlist is exactly gpt-6-luna and gpt-6.1-sol"),
+    (set(d["models"]) == set(models), "per-model settings only for the two allowed models"),
+    (all(m["agentRuntime"] == {"id": "openclaw"} for m in d["models"].values()),
+     "both models run on OpenClaw's own runtime (not the Codex harness)"),
+    (not d.get("modelSelectionScope"), "/model changes only the session"),
+]
+slack = c["channels"]["slack"]
+want += [
+    (slack["enabled"] is True and slack["mode"] == "socket", "Slack on, in Socket Mode (no inbound port)"),
+    (slack["dmPolicy"] == "allowlist", 'Slack DM policy is "allowlist"'),
+    (slack["allowFrom"] == ["${SLACK_OPERATOR_USER_ID}"], "Slack DM allowlist holds only the operator's ID"),
+    (slack["groupPolicy"] == "disabled", "Slack channels off"),
+    (not slack.get("dm", {}).get("groupEnabled"), "Slack group DMs off"),
+    (not slack.get("channels") and not slack.get("accounts"), "no Slack channel entries or extra accounts"),
+    (slack["botToken"]["source"] == "env" and slack["appToken"]["source"] == "env", "Slack tokens come from server.env, not this file"),
+    (c["plugins"] == {"entries": {"slack": {"enabled": True}}}, "the Slack plugin is the only plugin the config trusts"),
+    (not c.get("commands", {}).get("allowFrom") and not c.get("commands", {}).get("ownerAllowFrom"),
+     "no extra command senders or owners"),
 ]
 for tool in ["group:ui", "group:nodes", "gateway", "plugins", "sessions_spawn", "sessions_send", "subagents"]:
     want.append((tool in t["deny"], f"{tool} denied"))

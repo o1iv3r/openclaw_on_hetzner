@@ -2,7 +2,25 @@
 
 Researched 2026-09-10. Primary sources only (OpenAI developer docs, OpenAI announcements, docs.openclaw.ai).
 
-**Update 2026-10-23: the spec now uses `gpt-6-luna`.** The OpenAI project's key lists exactly two models (`GET /v1/models`): `gpt-6-luna` and `gpt-6.1-sol`. The spec (#2) makes `gpt-6-luna` the primary and utility model and allows only those two. The GPT-5.6 findings below are kept for the reasoning-control and chat-command parts, which do not depend on the model generation. Prices and context windows for the GPT-6 models were not researched; that belongs to #7.
+**Update 2026-10-23: the spec now uses `gpt-6-luna`.** The OpenAI project's key lists exactly two models (`GET /v1/models`): `gpt-6-luna` and `gpt-6.1-sol`. The spec (#2) makes `gpt-6-luna` the primary and utility model and allows only those two. The GPT-5.6 findings below are kept for the reasoning-control and chat-command parts, which do not depend on the model generation.
+
+## Update 2026-10-25 (#7): GPT-6 Luna and GPT-6.1 Sol in OpenClaw 2026.10.6
+
+From OpenClaw's docs at the pinned tag [15][16][17][18]; the key's model list was re-checked the same day and is still exactly the two.
+
+| Model | Input / cache read / cache write / output (USD per 1M) | Reasoning efforts | Notes |
+|---|---|---|---|
+| `openai/gpt-6-luna` | 0.10 / 0.01 / 0.125 / 0.50 | none, low, medium, high, xhigh, max; OpenClaw defaults to medium; `/think off` sends `none` | Responses API, text + image, 1,050,000 context, 128,000 output; OpenClaw keeps a 272,000-token active input budget [15] |
+| `openai/gpt-6.1-sol` | 2 / 0.10 / 2.50 / 10 (above 272K input: input and cache ×2, output ×1.5) | low, medium (default), high, xhigh, max; cannot disable reasoning: `off` does not send `none`, `minimal` maps to `low` | same context and output limits [15] |
+
+Config keys this changes relative to the GPT-5.6 notes below:
+
+- **The allowlist is `agents.defaults.modelPolicy.allow`**, not `agents.defaults.models`. "If `agents.defaults.modelPolicy.allow` is non-empty, it becomes the allowlist for `/model`, session overrides, and `--model`. Selecting a model outside that allowlist returns before any normal reply is generated." Refusal text: `Model override "provider/model" is not allowed by agents.defaults.modelPolicy.allow.` Entries in `agents.defaults.models` set aliases and per-model params; "Adding entries does not restrict model overrides" [16][17].
+- `agents.defaults.utilityModel` defaults to the provider's small model, for OpenAI `gpt-5.6-luna`, which this key cannot use; set it explicitly [16].
+- `agents.defaults.thinkingDefault` values unchanged; a per-model `params.thinking` ranks below the agent's `thinkingDefault` [16].
+- **Runtime.** With `agentRuntime` unset or `auto`, the exact official Platform HTTPS endpoint with `openai-responses` means "Codex may be selected", i.e. the bundled Codex app-server harness. "An explicit `agentRuntime.id: "openclaw"` keeps a Codex-eligible route on OpenClaw." Set per model at `agents.defaults.models["openai/<model>"].agentRuntime` [18][16].
+- API key: the docs' own API-key example sets only `OPENAI_API_KEY` in the environment and a primary model [19]; that is what the gateway does.
+- `/think` on Slack goes through the app's slash command: `/openclaw /think high` (see the Slack note).
 
 ## Summary
 
@@ -64,3 +82,11 @@ Suffix meaning per OpenAI: the model pages map the tiers to earlier families (So
 12. https://docs.openclaw.ai/gateway/configuration-reference (index only; defers to config-agents)
 13. https://openai.com/index/gpt-5-6/ and https://openai.com/index/previewing-gpt-5-6-sol/ (403 to direct fetch; quoted via search snippets)
 14. https://help.openai.com/en/articles/20001325-a-preview-of-gpt-5-6-sol-terra-and-luna (403 to direct fetch; via search snippets)
+
+Added 2026-10-25, OpenClaw docs at tag v2026.10.6:
+
+15. https://raw.githubusercontent.com/openclaw/openclaw/v2026.10.6/docs/providers/openai/models.md
+16. https://raw.githubusercontent.com/openclaw/openclaw/v2026.10.6/docs/gateway/config-agents/models.md
+17. https://raw.githubusercontent.com/openclaw/openclaw/v2026.10.6/docs/concepts/models.md
+18. https://raw.githubusercontent.com/openclaw/openclaw/v2026.10.6/docs/providers/openai/runtimes.md
+19. https://raw.githubusercontent.com/openclaw/openclaw/v2026.10.6/docs/providers/openai/setup.md

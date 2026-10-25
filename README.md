@@ -7,40 +7,70 @@ A personal, always-on AI agent ([OpenClaw](https://docs.openclaw.ai)) running on
 
 The server is disposable: destroying it and recreating it from the code (a *Rebuild*) is a normal operation.
 
+## How to
+
+All commands run on your laptop, from the repo root.
+
+**Once: accounts and secrets.** Creates the Hetzner, OpenAI and Slack credentials and writes them to `secrets/` ([walkthrough 01](walkthroughs/01-accounts-and-secrets.md)).
+
+```bash
+scripts/wizard.sh
+```
+
+**Create the server and start the agent.**
+
+```bash
+scripts/static-tests.sh                   # checks everything locally; creates nothing
+set -a; . secrets/laptop.env; set +a      # Hetzner token into this shell
+terraform -chdir=terraform init           # first time only
+terraform -chdir=terraform apply          # creates the server; type "yes"
+ssh-add secrets/id_ed25519                # once per login session, if your key has a passphrase
+scripts/push.sh                           # secrets, config and OpenClaw onto the server
+scripts/smoke-test.sh                     # checks the live server; must end with "all checks passed"
+```
+
+Then write to the OpenClaw app in Slack.
+
+**Change the config or a secret.** Edit `config/openclaw.json5`, or re-run a wizard stage, then:
+
+```bash
+scripts/static-tests.sh && scripts/push.sh
+```
+
+**Update OpenClaw.**
+
+```bash
+scripts/bump-openclaw.sh                  # moves the pin to the latest stable release, runs the static tests
+git commit -am "OpenClaw <version>"
+scripts/push.sh                           # rebuilds and restarts; memory and workspace stay
+scripts/smoke-test.sh
+```
+
+**Open the web UI.** `scripts/tunnel.sh`, leave it running, open http://localhost:18789/ ([walkthrough 03](walkthroughs/03-gateway-podman.md)).
+
+**Check usage and the spend limit.** See the [runbook](docs/runbook.md).
+
+**Take the server down.** This deletes the server, the agent's memory and its workspace. Nothing is billed afterwards.
+
+```bash
+set -a; . secrets/laptop.env; set +a
+terraform -chdir=terraform destroy        # type "yes"
+```
+
+A Rebuild is `destroy` followed by the "create" steps above.
+
 ## Status
 
-In progress. Done: the accounts-and-secrets wizard (#3, run `scripts/wizard.sh`) and Terraform creating a locked-down empty server (#4, see [walkthrough 02](walkthroughs/02-terraform-server.md)), the gateway under rootless Podman with push, upgrade and tunnel (#5, see [walkthrough 03](walkthroughs/03-gateway-podman.md)), and sandboxed tool execution with a locked tool policy (#6, see [walkthrough 04](walkthroughs/04-sandbox-and-tool-policy.md)). Next: Slack and the model (#7). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
+In progress. Done: the wizard (#3), Terraform and an empty locked-down server (#4), the gateway under rootless Podman (#5), sandboxed tools with a locked tool policy (#6), Slack and the model (#7, see [walkthrough 05](walkthroughs/05-slack-and-model.md)). Next: Routines (#8). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
 
 ## Where to read
 
 | What | Where |
 |---|---|
-| Vocabulary (Token Budget, Scope, Routine, Rebuild, ...) | [CONTEXT.md](CONTEXT.md) |
+| Vocabulary (Token Budget, Scope, Routine, Rebuild, ...) and costs | [CONTEXT.md](CONTEXT.md) |
 | Architecture: what runs where, security boundaries, flows | [docs/architecture.md](docs/architecture.md) |
 | Decisions and why | [docs/adr/](docs/adr/) |
+| Operating the live system | [docs/runbook.md](docs/runbook.md) |
 | Spec and tickets | [Issue #2](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) |
-| Research notes with cited sources | [docs/research/](docs/research/) |
+| Research notes and external references | [docs/research/](docs/research/README.md) |
 | Plain-language walkthroughs, one per ticket | [walkthroughs/](walkthroughs/) |
-
-## Research notes
-
-- [OpenClaw sandboxing and scoping](docs/research/openclaw-sandboxing-and-scoping.md): architecture, sandbox and tool-policy config, deployment guidance.
-- [Hetzner Terraform provider](docs/research/hetzner-terraform-provider.md): resources, prices, cloud-init, firewall semantics, state.
-- [Signal channel and OpenAI budget](docs/research/signal-channel-and-openai-budget.md): why Slack came first, OpenAI hard spend limits.
-- [OpenAI model ids and reasoning control](docs/research/openai-model-ids-and-reasoning-control.md): the gpt-5.6 family (the spec now uses gpt-6-luna; see the note's update) and OpenClaw's chat commands.
-- [STACKIT model serving](docs/research/stackit-model-serving.md): Qwen3.8 27B on an EU OpenAI-compatible endpoint, and why the Token Budget goes soft there.
-- [EU model providers with spend caps](docs/research/eu-model-providers-with-spend-caps.md): twelve EU providers ranked by hosting, API, price and whether a spend cap really blocks requests.
-- [OpenClaw observability](docs/research/openclaw-observability.md): content-free token and activity metrics via the Prometheus plugin; why traces and log export stay off.
-
-## External references
-
-- [OpenClaw docs](https://docs.openclaw.ai) and [source](https://github.com/openclaw/openclaw)
-- [Hetzner Cloud Terraform provider](https://registry.terraform.io/providers/hetznercloud/hcloud/latest/docs)
-- [Terraform docs](https://developer.hashicorp.com/terraform/docs)
-- [cloud-init docs](https://cloudinit.readthedocs.io/)
-- [Podman rootless guide](https://github.com/containers/podman/blob/main/docs/tutorials/rootless_tutorial.md)
-- [OpenAI usage limits](https://platform.openai.com/settings/organization/limits)
-
-## Expected cost
-
-About EUR 7 per month for the server including VAT, plus up to EUR 10 per month in model tokens, hard-capped on the OpenAI side. Zero while the server is destroyed.
