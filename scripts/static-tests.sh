@@ -157,8 +157,13 @@ want += [
     (not c.get("commands", {}).get("allowFrom") and not c.get("commands", {}).get("ownerAllowFrom"),
      "no extra command senders or owners"),
 ]
-for tool in ["group:ui", "group:nodes", "gateway", "plugins", "sessions_spawn", "sessions_send", "subagents"]:
+for tool in ["group:ui", "group:nodes", "gateway", "plugins", "sessions_spawn", "sessions_send", "subagents",
+             "secrets", "skill_workshop", "image_generate"]:
     want.append((tool in t["deny"], f"{tool} denied"))
+want += [
+    (c["skills"]["allowBundled"] == ["weather"], "the only bundled skill is weather"),
+    (d["skills"] == ["weather", "slack", "block-kit"], "the agent's skills are weather, slack and block-kit"),
+]
 for tool in ["cron", "web_fetch", "web_search", "group:automation", "group:web"]:
     want.append((tool not in t["deny"], f"{tool} not denied"))
 bad = [msg for ok, msg in want if not ok]

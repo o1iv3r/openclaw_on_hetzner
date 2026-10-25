@@ -174,12 +174,19 @@ fi
 
 effective=$(oc gateway call tools.effective --json --params "'{\"sessionKey\":\"agent:main:main\"}'" 2>/dev/null)
 access=$(json '" ".join(t["id"] + "=" + t["status"] for t in j["toolAccess"]["tools"])' <<<"$effective")
-for tool in browser screen terminal canvas nodes computer gateway plugins sessions_spawn sessions_send subagents; do
+for tool in browser screen terminal canvas nodes computer gateway plugins sessions_spawn sessions_send subagents \
+  sessions secrets skill_workshop image_generate ask_user; do
   if grep -qw "$tool=excluded" <<<"$access"; then pass "tool $tool is excluded"; else fail "tool $tool is not excluded (${access:+$(grep -oE "\b$tool=\w+" <<<"$access")})"; fi
 done
 for tool in automations web_fetch exec read write; do
   if grep -qw "$tool=available" <<<"$access"; then pass "tool $tool is available"; else fail "tool $tool is not available"; fi
 done
+visible=$(oc skills list --json 2>/dev/null | json '" ".join(sorted(s["name"] for s in j["skills"] if s["modelVisible"]))')
+if [[ "$visible" == "block-kit slack weather" ]]; then
+  pass "the prompt lists only the block-kit, slack and weather skills"
+else
+  fail "skills in the prompt: ${visible:-unreadable} (expected block-kit slack weather)"
+fi
 
 # A real tool call through the gateway, without a model: a disabled Routine
 # whose script calls the agent's own exec and read tools, run once by hand and
@@ -230,7 +237,14 @@ else
   fail "Slack mode/running/connected = ${slack:-unreadable} (expected socket/True/True; openclaw channels status)"
 fi
 # $status is the session status card read in the sandbox checks above.
-for want_line in "Model: openai/gpt-6-luna" "Runtime: OpenClaw Default" "think medium"; do
+# A /model in chat pins the session to another model; the card then shows the
+# configured default as "config primary", which is what this checks.
+if grep -qE "Model: openai/gpt-6-luna|config primary openai/gpt-6-luna" <<<"$status"; then
+  pass "status reports the default model openai/gpt-6-luna$(grep -q 'pinned session' <<<"$status" && echo " (the Slack session is switched to $(grep -oP 'Model: \K\S+' <<<"$status"))")"
+else
+  fail "status does not report the default model openai/gpt-6-luna"
+fi
+for want_line in "Runtime: OpenClaw Default" "think medium"; do
   if grep -qF "$want_line" <<<"$status"; then pass "status reports: $want_line"; else fail "status does not report: $want_line"; fi
 done
 # A model switch on a throwaway session: one outside the allowlist is refused,
