@@ -1,6 +1,6 @@
 # Runbook
 
-What to do, and check, on the live system. The Rebuild drill and the rest of the manual checklist come with #9. Shortcut used below, from walkthrough 03: `s` runs a command on the server as the service user.
+What to do, and check, on the live system. Creating, upgrading and taking down the server are in the [README](../README.md). Shortcut used below, from walkthrough 03: `s` runs a command on the server as the service user.
 
 ## Reading token usage
 
@@ -48,11 +48,11 @@ Run after every Rebuild, and after a push that touched Slack or the model. Recor
 
 | Check | How | Last done |
 |---|---|---|
-| OpenAI hard limit and 80 percent alert are on the project | Section above | 25.10.2026 |
-| A Slack message from your phone gets a reply | Walkthrough 05, "Check it yourself", 1 | 25.10.2026 |
-| Thinking level and model switch take effect | Walkthrough 05, 2 to 5 | 25.10.2026 |
-| A model outside the allowlist is refused | Walkthrough 05, 6 | 25.10.2026 |
-| A second Slack user gets no reply | Walkthrough 05, 7 | 25.10.2026 |
-| A Routine asked for in Slack runs on schedule and posts its summary | Ask for a daily correctiv.org headline summary | 25.10.2026 |
-| Routines can be listed and cancelled from Slack; a cancelled one stays quiet | Ask for the list, cancel one | 25.10.2026 |
-| A pasted recipe yields a shopping list | Paste a recipe | 25.10.2026 |
+| OpenAI hard limit and 80 percent alert are on the project | Section above | 2026-10-25 |
+| A Slack message from your phone gets a reply | Walkthrough 05, "Check it yourself", 1 | 2026-10-25 |
+| Thinking level and model switch take effect | Walkthrough 05, 2 to 5 | 2026-10-25 |
+| A model outside the allowlist is refused | Walkthrough 05, 6 | 2026-10-25 |
+| A second Slack user gets no reply | Walkthrough 05, 7 | 2026-10-25 |
+| A Routine asked for in Slack runs on schedule and posts its summary | Ask for a daily correctiv.org headline summary | 2026-10-25 |
+| Routines can be listed and cancelled from Slack; a cancelled one stays quiet | Ask for the list, cancel one | 2026-10-25 |
+| A pasted recipe yields a shopping list | Paste a recipe | 2026-10-25 |

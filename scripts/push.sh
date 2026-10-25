@@ -3,8 +3,8 @@
 # Push: installs or upgrades OpenClaw on the server, in one command. Copies the
 # server-bound secrets file, the gateway's Podman unit, the gateway and sandbox
 # image recipes, and the OpenClaw config over SSH, builds the version pinned in
-# config/openclaw-version, and restarts the gateway. Agent memory and workspace stay. Running it again
-# with nothing changed is harmless.
+# config/openclaw-version, and restarts the gateway. Agent memory and workspace
+# stay. Running it again with nothing changed is harmless.
 #
 #   scripts/push.sh            # address from `terraform output`
 #   scripts/push.sh 203.0.113.7

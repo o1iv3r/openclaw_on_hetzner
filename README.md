@@ -7,6 +7,12 @@ A personal, always-on AI agent ([OpenClaw](https://docs.openclaw.ai)) running on
 
 The server is disposable: destroying it and recreating it from the code (a *Rebuild*) is a normal operation.
 
+## Before you start
+
+- **Accounts:** Hetzner Cloud, OpenAI (API billing) and a free Slack workspace. The wizard walks you through each.
+- **On your laptop (Linux, macOS or WSL):** `bash`, `git`, `curl`, `ssh`, `python3`, [Terraform](https://developer.hashicorp.com/terraform/install) 1.17 or newer, `cloud-init` (for its schema check) and Podman or Docker (to run OpenClaw's config validator locally).
+- **Costs:** about EUR 7 a month for the server, plus at most EUR 10 a month in model tokens ([CONTEXT.md](CONTEXT.md)).
+
 ## How to
 
 All commands run on your laptop, from the repo root.
@@ -70,3 +76,7 @@ A Rebuild is `destroy` followed by the "create" steps above.
 | Spec and tickets | [Issue #2](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) |
 | Research notes and external references | [docs/research/](docs/research/README.md) |
 | Plain-language walkthroughs, one per ticket | [walkthroughs/](walkthroughs/) |
+
+## License
+
+[Apache 2.0](LICENSE).
