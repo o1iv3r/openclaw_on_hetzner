@@ -59,10 +59,6 @@ terraform -chdir=terraform destroy        # type "yes"
 
 A Rebuild is `destroy` followed by the "create" steps above.
 
-## Status
-
-In progress. Done: the wizard (#3), Terraform and an empty locked-down server (#4), the gateway under rootless Podman (#5), sandboxed tools with a locked tool policy (#6), Slack and the model (#7, see [walkthrough 05](walkthroughs/05-slack-and-model.md)). Next: Routines (#8). The [spec issue](https://github.com/o1iv3r/openclaw_on_hetzner/issues/2) lists every ticket in order.
-
 ## Where to read
 
 | What | Where |
