@@ -42,6 +42,11 @@
     // when the config trusts it by name.
     entries: { slack: { enabled: true } },
   },
+  skills: {
+    // Every eligible skill puts a line in every prompt. Of OpenClaw's bundled
+    // skills only weather is eligible; agents.defaults.skills below narrows the rest.
+    allowBundled: ["weather"],
+  },
   agents: {
     defaults: {
       // Model ids are the two the OpenAI project's key may use (#2).
@@ -59,6 +64,10 @@
         "openai/gpt-6-luna": { alias: "luna", agentRuntime: { id: "openclaw" } },
         "openai/gpt-6.1-sol": { alias: "sol", agentRuntime: { id: "openclaw" } },
       },
+      // The only skills listed in the prompt: weather, and the Slack plugin's two.
+      // The others need macOS, a browser, a paired device or a Scope this agent
+      // lacks, or would install code (clawhub, skill-creator).
+      skills: ["weather", "slack", "block-kit"],
       // A host path: the sandboxes mount it, and the host's Podman resolves it.
       workspace: "/home/openclaw/.openclaw/workspace",
       // Every session's shell, file and process tools run in a Podman container
@@ -95,7 +104,24 @@
       "subagents",
       "conversations_send",
       "conversations_turn",
+      // Not needed here, and each one's schema is sent with every turn.
+      "sessions", // session management; session_status stays for /status
+      "sessions_list",
+      "sessions_history",
+      "sessions_search",
+      "conversations_list",
+      "secrets", // the agent has no business with OpenClaw's secret store
+      "skill_workshop", // writes new skills
+      "image_generate", // paid image calls on the OpenAI key
+      "presence",
+      "ask_user", // it can ask in plain text
+      "progress_card",
     ],
+    // Tool Search (experimental): the model gets the file and shell tools in
+    // full, the rest (automations, ...) as a short directory, and loads a
+    // tool's schema only when it needs it. Said to be the default; set here so
+    // it stays on. Policy and sandbox apply to every call as before.
+    toolSearch: true,
     // Shell runs in the sandbox or not at all, never on the gateway's host.
     exec: { host: "sandbox" },
     fs: { workspaceOnly: true },
