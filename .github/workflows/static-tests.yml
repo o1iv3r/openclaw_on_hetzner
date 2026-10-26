@@ -1,20 +1,23 @@
-# Runs scripts/static-tests.sh on every push and pull request. The static tests
-# need no secrets: Terraform plans against a mocked Hetzner provider, cloud-init
-# is rendered with the test key in terraform/tests/fixtures, and OpenClaw's
-# validator gets placeholder values. Nothing here can reach a real server.
+# Runs scripts/static-tests.sh on every pull request into main, where the
+# branch ruleset (.github/rulesets/protect-main.json) makes it a required check,
+# and again on main after the merge. Pushes to feature branches run nothing
+# until a pull request is open. The static tests need no secrets: Terraform
+# plans against a mocked Hetzner provider, cloud-init is rendered with the test
+# key in terraform/tests/fixtures, and OpenClaw's validator gets placeholder
+# values. Nothing here can reach a real server.
 name: static tests
 
 on:
-  push:
   pull_request:
+    branches: [main]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   static-tests:
-    # A pull request from a branch of this repo is already tested by its push.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

@@ -48,11 +48,16 @@ scripts/static-tests.sh && scripts/push.sh
 **Update OpenClaw.**
 
 ```bash
+git switch -c bump-openclaw
 scripts/bump-openclaw.sh                  # moves the pin to the latest stable release, runs the static tests
-git commit -am "OpenClaw <version>"
+git commit -am "OpenClaw <version>" && git push -u origin bump-openclaw   # then open a pull request
 scripts/push.sh                           # rebuilds and restarts; memory and workspace stay
 scripts/smoke-test.sh
 ```
+
+Merge the pull request once the smoke test passes.
+
+**Changing the repo.** `main` takes changes only through a pull request, and only once the static tests pass on GitHub ([`.github/rulesets/protect-main.json`](.github/rulesets/protect-main.json)). Pushes to other branches run nothing; the tests start when the pull request is opened and rerun on each push to it.
 
 **Open the web UI.** `scripts/tunnel.sh`, leave it running, open http://localhost:18789/ ([walkthrough 03](walkthroughs/03-gateway-podman.md)).
 
