@@ -1,0 +1,38 @@
+# Runs scripts/static-tests.sh on every push and pull request. The static tests
+# need no secrets: Terraform plans against a mocked Hetzner provider, cloud-init
+# is rendered with the test key in terraform/tests/fixtures, and OpenClaw's
+# validator gets placeholder values. Nothing here can reach a real server.
+name: static tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  static-tests:
+    # A pull request from a branch of this repo is already tested by its push.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          # Newest 1.x, as versions.tf allows (~> 1.17).
+          terraform_version: "<2.0.0"
+          # The wrapper adds its own output to stdout, which breaks the
+          # `terraform console` render step.
+          terraform_wrapper: false
+
+      # Podman, python3 and shellcheck come with the runner image.
+      - name: Install cloud-init
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq cloud-init
+
+      - name: Static tests
+        run: scripts/static-tests.sh

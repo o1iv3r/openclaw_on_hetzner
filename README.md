@@ -1,5 +1,7 @@
 # OpenClaw on Hetzner
 
+[![static tests](https://github.com/o1iv3r/openclaw_on_hetzner/actions/workflows/static-tests.yml/badge.svg)](https://github.com/o1iv3r/openclaw_on_hetzner/actions/workflows/static-tests.yml)
+
 A personal, always-on AI agent ([OpenClaw](https://docs.openclaw.ai)) running on one small [Hetzner Cloud](https://docs.hetzner.com/cloud/) server, built entirely from code in this repo. Two goals:
 
 1. **A sandboxed personal agent with a hard budget.** The agent starts with access to nothing of mine, runs its tools inside network-less Podman sandboxes, is reachable only through Slack and an SSH tunnel, and cannot spend more than EUR 10 a month on model tokens.

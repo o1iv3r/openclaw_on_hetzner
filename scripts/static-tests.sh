@@ -72,6 +72,7 @@ step "OpenClaw config: validated by OpenClaw $version itself, in a local contain
 # The same check the push runs on the server, so a wrong key fails here first.
 # The config is rendered as the push renders it; the secrets are placeholders.
 if command -v podman >/dev/null; then
+  # shellcheck disable=SC2054 # the comma belongs to keep-id's own syntax
   engine=(podman run --userns=keep-id:uid=1000,gid=1000 --user 1000:1000)
 elif command -v docker >/dev/null; then
   engine=(docker run --user "$(id -u):$(id -g)")
@@ -182,7 +183,8 @@ echo "ok"
 step "shell scripts parse"
 for f in scripts/*.sh scripts/server/*.sh; do bash -n "$f"; done
 if command -v shellcheck >/dev/null; then
-  shellcheck -x scripts/*.sh scripts/server/*.sh
+  # Warnings and errors; its "info" notes flag deliberate quoting in this repo.
+  shellcheck -x -S warning scripts/*.sh scripts/server/*.sh
 else
   echo "(shellcheck not installed; syntax check only)"
 fi
