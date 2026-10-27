@@ -137,6 +137,13 @@
     // tool's schema only when it needs it. Said to be the default; set here so
     // it stays on. Policy and sandbox apply to every call as before.
     toolSearch: true,
+    // Voice clips from Slack are turned into text before the agent sees them.
+    // Unset, OpenClaw would pick gpt-4o-transcribe, which the OpenAI project's
+    // key may not use; gpt-transcribe is the one transcription model it may.
+    media: {
+      models: [{ provider: "openai", model: "gpt-transcribe", capabilities: ["audio"] }],
+      audio: { enabled: true },
+    },
     // Shell runs in the sandbox or not at all, never on the gateway's host.
     exec: { host: "sandbox" },
     fs: { workspaceOnly: true },

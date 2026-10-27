@@ -17,6 +17,8 @@ After this step you open Slack on your phone, write to the OpenClaw app, and get
 
 **Images and files.** A message with an image does not contain the image. Slack sends a reference to the file, and the gateway downloads it with the bot token, then hands images to the model (`gpt-6-luna` reads images). That download needs the bot scope `files:read`, which the manifest grants. Without it the download fails quietly: the agent gets the text and a placeholder saying a file was attached, and answers as if it cannot see the picture. Scopes are part of the Slack app, not of this server, so a change to them takes effect only after you reinstall the app (see *When something goes wrong*).
 
+**Voice clips.** The chat models cannot hear. OpenClaw sends a downloaded clip to a *transcription model* first and gives the agent the text. `tools.media` in the config names it: OpenAI's `gpt-transcribe`, a fraction of a cent per minute. Left unset, OpenClaw would pick `gpt-4o-transcribe`, which the OpenAI project does not allow, so the call fails and the agent asks you to type instead. The project allows exactly the two chat models and `gpt-transcribe`; the runbook's monthly check lists them.
+
 **How messages reach the server without an open port.** Slack can deliver events in two ways:
 
 - *HTTP events*: Slack calls a public URL on your server for every message. The server needs an open HTTPS port, a certificate and a domain name, and anyone on the internet can knock on that port.
@@ -87,11 +89,12 @@ On your phone, open Slack, find **OpenClaw** under *Apps* (or search for it), an
 5. `/openclaw /model sol`, then `/openclaw /status`: `openai/gpt-6.1-sol`. `/openclaw /model default` goes back to Luna.
 6. `/openclaw /model openai/gpt-6-sol`: refused with "is not allowed by agents.defaults.modelPolicy.allow". Any model outside the two gets the same answer.
 7. Send a photo with "What is in this picture?". The answer describes the photo. If it says it cannot see images, see *When something goes wrong*.
-8. A second person: invite a second Slack account (a spare e-mail address is enough) to your workspace, and have it write to the app. No reply, no 👀, and nothing in `/openclaw /status` changes. If you want, remove the account afterwards.
+8. Record a voice clip in the DM (hold the microphone button) asking a simple question. The answer responds to what you said.
+9. A second person: invite a second Slack account (a spare e-mail address is enough) to your workspace, and have it write to the app. No reply, no 👀, and nothing in `/openclaw /status` changes. If you want, remove the account afterwards.
 
 Tools are safe to try now: shell and files run in the sandbox from walkthrough 04, and web fetch in the gateway. "Fetch example.com and tell me its title" works; "run curl example.com" fails inside the sandbox, as it should.
 
-The runbook's manual checklist records points 1, 5, 6, 7 and 8, and the OpenAI spend-limit check.
+The runbook's manual checklist records points 1, 5, 6, 7, 8 and 9, and the OpenAI spend-limit check.
 
 ## When something goes wrong
 
@@ -102,5 +105,6 @@ The runbook's manual checklist records points 1, 5, 6, 7 and 8, and the OpenAI s
 - **"/think is not a valid command"**: that is Slack, not OpenClaw. Use `/openclaw /think …`, or put `/think:…` inside the message rather than at its start.
 - **`/openclaw` itself is unknown**: the slash command is missing from the Slack app. Re-create the app from `config/slack-app-manifest.json` (wizard, Slack stage).
 - **The agent says it cannot see an image you sent**: the Slack app lacks `files:read`, so the gateway could not download the file. Apps created before the scope was added to `config/slack-app-manifest.json` do not have it. On api.slack.com → *Your Apps* → OpenClaw → *App Manifest*, paste the manifest from the repo and save (or add `files:read` under *OAuth & Permissions* → *Bot Token Scopes*). Slack then asks you to **reinstall the app** to the workspace; do that, because new scopes only apply after a reinstall. Compare the *Bot User OAuth Token* on that page with `SLACK_BOT_TOKEN` in `server.env`; if it changed, update it and push. Then send the image again.
+- **The agent asks you to type out a voice clip**: transcription failed. `s journalctl --user -u openclaw-gateway -n 200 | grep media-understanding` shows `audio: failed ... reason=ProviderHttpError` when OpenAI refused the call: check that the OpenAI project allows `gpt-transcribe` (runbook, monthly check). No such line at all usually means the clip was not downloaded; see the image entry above.
 - **Your own messages are ignored**: `SLACK_OPERATOR_USER_ID` in `server.env` is not your member ID. In Slack: your profile → ⋮ → *Copy member ID*. Re-run that wizard stage, push.
 - **"Model … is not allowed"** for one of the two models: the id in the command differs from the config; use `sol`, `luna`, or the full `openai/…` id.

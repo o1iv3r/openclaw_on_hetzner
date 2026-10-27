@@ -36,14 +36,14 @@ The Token Budget is enforced by OpenAI, not by anything on the server, so it is 
 2. Open [platform.openai.com](https://platform.openai.com/settings/organization/projects), switch to the project `openclaw-hetzner` (project picker, top left) → **Project settings** → **Limits**.
 3. Under **Spend**: **Enforce a hard limit** is on, and the limit equals `OPENAI_HARD_LIMIT_USD`. This is what makes requests fail with `429 project_spend_limit_exceeded` once the month's spend reaches it. A limit on the organization instead of the project does not count: it would also stop your other projects, and nothing records it.
 4. The **alert** is saved and equals `OPENAI_ALERT_USD`. An alert only sends an e-mail; it does not stop anything.
-5. The key sees only the two models the config allows. This lists them without printing the key:
+5. The key sees only the three models the config uses: the two chat models and the transcription model. This lists them without printing the key:
 
    ```bash
    ( . secrets/server.env; printf 'Authorization: Bearer %s\n' "$OPENAI_API_KEY" ) |
      curl -fsS -H @- https://api.openai.com/v1/models | python3 -c 'import json,sys; print(sorted(m["id"] for m in json.load(sys.stdin)["data"]))'
    ```
 
-   Expected: `['gpt-6-luna', 'gpt-6.1-sol']`, the same as `modelPolicy.allow` in `config/openclaw.json5`. More models mean the key's or project's model restriction was widened; OpenClaw's allowlist still holds, but the second fence is gone.
+   Expected: `['gpt-6-luna', 'gpt-6.1-sol', 'gpt-transcribe']`: `modelPolicy.allow` and `tools.media.models` in `config/openclaw.json5`. More models mean the key's or project's model restriction was widened; OpenClaw's allowlist still holds, but the second fence is gone.
 6. Record the check in the table below with the date. If anything differs, fix it in the dashboard, or re-run the wizard's OpenAI stage so `laptop.env` matches what is set.
 
 ## Manual checklist
@@ -57,7 +57,8 @@ Run after every Rebuild, and after a push that touched Slack or the model. Recor
 | Thinking level and model switch take effect | Walkthrough 05, 2 to 5 | 2026-10-25 |
 | A model outside the allowlist is refused | Walkthrough 05, 6 | 2026-10-25 |
 | An image sent in Slack is described | Walkthrough 05, 7 | 2026-10-27 |
-| A second Slack user gets no reply | Walkthrough 05, 8 | 2026-10-25 |
+| A voice clip sent in Slack is understood | Walkthrough 05, 8 | 2026-10-27 |
+| A second Slack user gets no reply | Walkthrough 05, 9 | 2026-10-25 |
 | A Routine asked for in Slack runs on schedule and posts its summary | Ask for a daily correctiv.org headline summary | 2026-10-25 |
 | Routines can be listed and cancelled from Slack; a cancelled one stays quiet | Ask for the list, cancel one | 2026-10-25 |
 | A pasted recipe yields a shopping list | Paste a recipe | 2026-10-25 |
