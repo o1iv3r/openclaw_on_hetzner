@@ -5,7 +5,7 @@ After this step you open Slack on your phone, write to the OpenClaw app, and get
 | File | What it holds |
 |---|---|
 | `config/openclaw.json5` | Now also the Slack channel, the model, the thinking default and the model allowlist |
-| `config/slack-app-manifest.json` | The Slack app's permissions (unchanged; the wizard used it in #3) |
+| `config/slack-app-manifest.json` | The Slack app's permissions (from #3, plus `files:read` for images) |
 | `scripts/server/install-gateway.sh` | Also installs the Slack plugin at the pinned version |
 | `scripts/static-tests.sh` | Also checks the model, the thinking default, the allowlist and the Slack access rules |
 | `scripts/smoke-test.sh` | Also checks that Slack is connected and that a model outside the allowlist is refused |
@@ -14,6 +14,8 @@ After this step you open Slack on your phone, write to the OpenClaw app, and get
 ## The ideas, in five minutes
 
 **The Slack app.** In #3 the wizard had you create an app in your private Slack workspace from `config/slack-app-manifest.json`, and saved two tokens in `server.env`. The **bot token** (`xoxb-…`) lets the gateway read and send the app's messages. The **app token** (`xapp-…`) lets it open a connection to Slack. Your Slack member ID (`SLACK_OPERATOR_USER_ID`) is the third value; it is not a secret.
+
+**Images and files.** A message with an image does not contain the image. Slack sends a reference to the file, and the gateway downloads it with the bot token, then hands images to the model (`gpt-6-luna` reads images). That download needs the bot scope `files:read`, which the manifest grants. Without it the download fails quietly: the agent gets the text and a placeholder saying a file was attached, and answers as if it cannot see the picture. Scopes are part of the Slack app, not of this server, so a change to them takes effect only after you reinstall the app (see *When something goes wrong*).
 
 **How messages reach the server without an open port.** Slack can deliver events in two ways:
 
@@ -84,11 +86,12 @@ On your phone, open Slack, find **OpenClaw** under *Apps* (or search for it), an
 4. `/openclaw /think high`, then `/openclaw /status`: now `Think: high` for the conversation. `/openclaw /think default` goes back to medium.
 5. `/openclaw /model sol`, then `/openclaw /status`: `openai/gpt-6.1-sol`. `/openclaw /model default` goes back to Luna.
 6. `/openclaw /model openai/gpt-6-sol`: refused with "is not allowed by agents.defaults.modelPolicy.allow". Any model outside the two gets the same answer.
-7. A second person: invite a second Slack account (a spare e-mail address is enough) to your workspace, and have it write to the app. No reply, no 👀, and nothing in `/openclaw /status` changes. If you want, remove the account afterwards.
+7. Send a photo with "What is in this picture?". The answer describes the photo. If it says it cannot see images, see *When something goes wrong*.
+8. A second person: invite a second Slack account (a spare e-mail address is enough) to your workspace, and have it write to the app. No reply, no 👀, and nothing in `/openclaw /status` changes. If you want, remove the account afterwards.
 
 Tools are safe to try now: shell and files run in the sandbox from walkthrough 04, and web fetch in the gateway. "Fetch example.com and tell me its title" works; "run curl example.com" fails inside the sandbox, as it should.
 
-The runbook's manual checklist records points 1, 5, 6 and 7, and the OpenAI spend-limit check.
+The runbook's manual checklist records points 1, 5, 6, 7 and 8, and the OpenAI spend-limit check.
 
 ## When something goes wrong
 
@@ -98,5 +101,6 @@ The runbook's manual checklist records points 1, 5, 6 and 7, and the OpenAI spen
 - **`channels status` says Slack is "not running"**, and the log says the plugin "is installed without explicit trust": the Slack plugin is missing or not enabled. Push again; it installs `@openclaw/slack` at the pinned version.
 - **"/think is not a valid command"**: that is Slack, not OpenClaw. Use `/openclaw /think …`, or put `/think:…` inside the message rather than at its start.
 - **`/openclaw` itself is unknown**: the slash command is missing from the Slack app. Re-create the app from `config/slack-app-manifest.json` (wizard, Slack stage).
+- **The agent says it cannot see an image you sent**: the Slack app lacks `files:read`, so the gateway could not download the file. Apps created before the scope was added to `config/slack-app-manifest.json` do not have it. On api.slack.com → *Your Apps* → OpenClaw → *App Manifest*, paste the manifest from the repo and save (or add `files:read` under *OAuth & Permissions* → *Bot Token Scopes*). Slack then asks you to **reinstall the app** to the workspace; do that, because new scopes only apply after a reinstall. Compare the *Bot User OAuth Token* on that page with `SLACK_BOT_TOKEN` in `server.env`; if it changed, update it and push. Then send the image again.
 - **Your own messages are ignored**: `SLACK_OPERATOR_USER_ID` in `server.env` is not your member ID. In Slack: your profile → ⋮ → *Copy member ID*. Re-run that wizard stage, push.
 - **"Model … is not allowed"** for one of the two models: the id in the command differs from the config; use `sol`, `luna`, or the full `openai/…` id.

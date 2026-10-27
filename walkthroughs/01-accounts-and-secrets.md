@@ -24,7 +24,7 @@ The split is the whole point: the push script copies one file, and the dangerous
 | `SLACK_OPERATOR_USER_ID` | server | Not a secret: your Slack member ID, the only entry on the agent's DM allowlist. | OpenClaw config (#7) |
 | `OPENCLAW_GATEWAY_TOKEN` | server | 64 random hex characters the wizard generates. It is the password for the web UI behind the SSH tunnel. | Gateway (#5) |
 
-`SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN` and `OPENCLAW_GATEWAY_TOKEN` are the environment variable names OpenClaw's docs use. The Slack app's permissions come from `config/slack-app-manifest.json`: OpenClaw's "minimal" Socket Mode manifest (DMs, mentions, the `/openclaw` command; no files, reactions or pins).
+`SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN` and `OPENCLAW_GATEWAY_TOKEN` are the environment variable names OpenClaw's docs use. The Slack app's permissions come from `config/slack-app-manifest.json`: OpenClaw's "minimal" Socket Mode manifest (DMs, mentions, the `/openclaw` command; no reactions or pins), plus `files:read` so the agent can see images you send (walkthrough 05).
 
 ## The spend limit
 
