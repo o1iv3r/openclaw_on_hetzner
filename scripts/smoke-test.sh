@@ -37,7 +37,23 @@ as_admin() { ssh "${SSH_OPTS[@]}" "$ADMIN@$HOST" "$@"; }
 echo "Smoke test against $HOST"
 
 echo "▸ waiting for SSH and cloud-init (a new server needs a minute or two)"
-for _ in $(seq 1 30); do as_admin true 2>/dev/null && break; sleep 10; done
+# Waits only while the server is not up yet. A refused key will not get better,
+# and every further try counts against this laptop in sshd's penalties for
+# failed logins, which then resets its connections; so that stops the test.
+ssh_ok=
+for _ in $(seq 1 30); do
+  if err=$(as_admin true 2>&1); then ssh_ok=1; break; fi
+  grep -q 'Permission denied' <<<"$err" && break
+  sleep 10
+done
+if [[ -z "$ssh_ok" ]]; then
+  if grep -q 'Permission denied' <<<"$err"; then
+    echo "✗ $ADMIN@$HOST refused the key $KEY. If it has a passphrase, load it first: ssh-add $KEY" >&2
+  else
+    echo "✗ no SSH login to $ADMIN@$HOST after 5 minutes: $err" >&2
+  fi
+  exit 1
+fi
 if as_admin 'cloud-init status --wait >/dev/null; cloud-init status' 2>/dev/null | grep -q 'status: done'; then
   pass "cloud-init finished without errors"
 else
@@ -183,8 +199,9 @@ for tool in automations web_fetch exec read write; do
 done
 # Keyword-only memory search: no embedding model, so nothing to pause on. An
 # index left from other memory settings shows as an "Index identity" warning.
-memory=$(oc memory status --agent main 2>&1)
-if grep -qiE 'paused|embeddings failed|index identity' <<<"$memory"; then
+if ! memory=$(oc memory status --agent main 2>&1); then
+  fail "memory status did not run: $(tail -1 <<<"$memory")"
+elif grep -qiE 'paused|embeddings failed|index identity' <<<"$memory"; then
   fail "memory search is not working: $(grep -iE -m1 'paused|embeddings failed|index identity' <<<"$memory") (fix: scripts/push.sh)"
 else
   pass "memory search runs (keywords only, no embedding model)"
@@ -224,6 +241,7 @@ JS
 )
 job=$(oc automations add smoke-test-sandbox-probe --agent main --every 24h --disabled --session isolated \
   --no-deliver --script - <<<"$probe" 2>/dev/null | json 'j["id"]')
+report=
 if [[ -n "$job" ]]; then
   oc automations run "$job" --wait --wait-timeout 2m >/dev/null 2>&1
   report=$(oc automations runs --id "$job" 2>/dev/null | json 'j["entries"][0]["summary"]')
