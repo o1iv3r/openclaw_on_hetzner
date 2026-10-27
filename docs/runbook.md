@@ -24,6 +24,10 @@ These are estimates: OpenClaw multiplies tokens by its price table. They miss ca
 
 **From OpenAI** (what is billed): [platform.openai.com/usage](https://platform.openai.com/usage), filtered to the project the wizard created. It shows spend per day and per model, usually a few minutes to an hour behind. The month's total there is what the hard limit compares against.
 
+## Memory search paused
+
+If the agent says memory search is unavailable because its index does not match the configured model, the index was built under other memory settings (before the config chose keyword-only search, or by an older OpenClaw). `scripts/push.sh` rebuilds it; without a push, `s podman exec openclaw-gateway openclaw memory status --index --agent main` does the same. With `memory.search.provider: "none"` the rebuild indexes keywords only and costs nothing. The smoke test fails while the mismatch remains.
+
 ## Monthly check: OpenAI hard limit and 80 percent alert
 
 The Token Budget is enforced by OpenAI, not by anything on the server, so it is checked by hand: after a Rebuild, after any change in the OpenAI dashboard, and once a month.
