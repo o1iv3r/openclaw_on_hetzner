@@ -155,6 +155,13 @@ if ! curl -fsS -o /dev/null http://127.0.0.1:18789/healthz; then
 fi
 echo "healthy: $(as_svc podman exec openclaw-gateway openclaw --version)"
 
+step "memory index matches the config"
+# An index built under other memory settings (an embedding provider before
+# memory.search.provider was "none", or an older index format) pauses memory
+# search until it is rebuilt. --index rebuilds only then; with provider "none"
+# the rebuild is keywords only and calls no embedding provider.
+as_svc podman exec openclaw-gateway openclaw memory status --index --agent main >/dev/null
+
 step "remove images of other versions"
 old_images=$(as_svc podman images --format '{{.Repository}}:{{.Tag}}' |
   grep -E '^(localhost/openclaw-(gateway|sandbox)|ghcr.io/openclaw/openclaw):' |

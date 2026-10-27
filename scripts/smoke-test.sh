@@ -181,10 +181,11 @@ done
 for tool in automations web_fetch exec read write; do
   if grep -qw "$tool=available" <<<"$access"; then pass "tool $tool is available"; else fail "tool $tool is not available"; fi
 done
-# Keyword-only memory search: no embedding model, so nothing to pause on.
+# Keyword-only memory search: no embedding model, so nothing to pause on. An
+# index left from other memory settings shows as an "Index identity" warning.
 memory=$(oc memory status --agent main 2>&1)
-if grep -qiE 'paused|embeddings failed' <<<"$memory"; then
-  fail "memory search is not working: $(grep -iE -m1 'paused|embeddings failed' <<<"$memory")"
+if grep -qiE 'paused|embeddings failed|index identity' <<<"$memory"; then
+  fail "memory search is not working: $(grep -iE -m1 'paused|embeddings failed|index identity' <<<"$memory") (fix: scripts/push.sh)"
 else
   pass "memory search runs (keywords only, no embedding model)"
 fi
