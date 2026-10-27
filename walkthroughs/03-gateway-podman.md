@@ -113,6 +113,7 @@ s podman exec openclaw-gateway openclaw <command> # any other OpenClaw command
 `exit` logs out. Look, don't change: the config on the server is read-only, and the next push replaces anything you edit by hand.
 
 After logging in and defining s (steps 1 and 2), start a shell inside the container:
+
 ```bash
 s podman exec -it openclaw-gateway bash
 ```
