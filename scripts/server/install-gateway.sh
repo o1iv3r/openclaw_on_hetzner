@@ -7,7 +7,7 @@
 #   sudo bash install-gateway.sh <dir> <service-user>
 #
 # <dir> holds server.env, openclaw-version, gateway.Containerfile,
-# sandbox.Containerfile, openclaw-gateway.container and openclaw.json5. Running it twice with the same
+# sandbox.Containerfile, openclaw-gateway.container, openclaw.json5 and skills/. Running it twice with the same
 # files changes nothing and does not restart the gateway.
 
 set -euo pipefail
@@ -39,7 +39,8 @@ put() { install -o "$SVC" -g "$SVC" -m "$3" "$1" "$2"; }
 # Everything the gateway reads, and a fingerprint of it before. On a first
 # push none of it exists yet.
 fingerprint() {
-  { cat "$CONF_DIR/server.env" "$STATE/openclaw.json" "$QUADLET_DIR/openclaw-gateway.container" 2>/dev/null || true; } | sha256sum
+  { cat "$CONF_DIR/server.env" "$STATE/openclaw.json" "$QUADLET_DIR/openclaw-gateway.container" \
+    "$STATE"/skills/*/SKILL.md 2>/dev/null || true; } | sha256sum
 }
 before=$(fingerprint)
 
@@ -94,6 +95,16 @@ for attempt in 1 2 3 4 5; do
 done
 mv "$CONF_DIR/server.env.new" "$CONF_DIR/server.env"
 mv "$STATE/openclaw.json.new" "$STATE/openclaw.json"
+
+step "skills"
+# The repo's own skills (config/skills), in OpenClaw's managed skills folder.
+# agents.defaults.skills decides which ones reach the prompt.
+for skill in "$SRC"/skills/*/; do
+  name=$(basename "$skill")
+  install -d -o "$SVC" -g "$SVC" -m 700 "$STATE/skills" "$STATE/skills/$name"
+  put "$skill/SKILL.md" "$STATE/skills/$name/SKILL.md" 600
+  echo "$name"
+done
 
 step "systemd unit"
 sed "s/{{OPENCLAW_VERSION}}/$VERSION/g" "$SRC/openclaw-gateway.container" >"$SRC/unit.rendered"

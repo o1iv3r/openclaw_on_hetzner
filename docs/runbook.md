@@ -46,6 +46,24 @@ The Token Budget is enforced by OpenAI, not by anything on the server, so it is 
    Expected: `['gpt-6-luna', 'gpt-6.1-sol', 'gpt-transcribe']`: `modelPolicy.allow` and `tools.media.models` in `config/openclaw.json5`. More models mean the key's or project's model restriction was widened; OpenClaw's allowlist still holds, but the second fence is gone.
 6. Record the check in the table below with the date. If anything differs, fix it in the dashboard, or re-run the wizard's OpenAI stage so `laptop.env` matches what is set.
 
+## Monthly check: OpenRouter key limit and guardrail
+
+The Music Budget is enforced by OpenRouter, on the key. Check it when you check OpenAI's.
+
+1. The key's limit equals `OPENROUTER_LIMIT_USD` in `secrets/laptop.env` and resets monthly. This prints both, and the month's spend, without printing the key:
+
+   ```bash
+   grep OPENROUTER_LIMIT_USD secrets/laptop.env
+   ( . secrets/server.env; printf 'Authorization: Bearer %s\n' "$OPENROUTER_API_KEY" ) |
+     curl -fsS -H @- https://openrouter.ai/api/v1/key |
+     python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["limit"], d["limit_reset"], "spent this month:", d["usage_monthly"])'
+   ```
+
+   Expected: `5 monthly spent this month: ...`. `None` means the key has no limit: set one on [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys).
+2. On [openrouter.ai](https://openrouter.ai) → *Settings* → *Workspaces* → *Default* → *Guardrails*: the guardrail allows only `google/lyria-3-pro-preview` and is assigned to the key `openclaw-music`.
+3. Auto top-up on *Settings* → *Credits* is off.
+4. Record the check in the table below.
+
 ## Manual checklist
 
 Run after every Rebuild, and after a push that touched Slack or the model. Record the date and result.
@@ -53,12 +71,14 @@ Run after every Rebuild, and after a push that touched Slack or the model. Recor
 | Check | How | Last done |
 |---|---|---|
 | OpenAI hard limit and 80 percent alert are on the project | Section above | 2026-10-25 |
+| OpenRouter key has its monthly limit and the Lyria-only guardrail | Section above | not yet |
 | A Slack message from your phone gets a reply | Walkthrough 05, "Check it yourself", 1 | 2026-10-25 |
 | Thinking level and model switch take effect | Walkthrough 05, 2 to 5 | 2026-10-25 |
 | A model outside the allowlist is refused | Walkthrough 05, 6 | 2026-10-25 |
 | An image sent in Slack is described | Walkthrough 05, 7 | 2026-10-27 |
 | A voice clip sent in Slack is understood | Walkthrough 05, 8 | 2026-10-27 |
 | A second Slack user gets no reply | Walkthrough 05, 9 | 2026-10-25 |
+| A song asked for in Slack arrives as an mp3, after the agent asked about the style | Walkthrough 06, 1 to 3 | not yet |
 | A Routine asked for in Slack runs on schedule and posts its summary | Ask for a daily correctiv.org headline summary | 2026-10-25 |
 | Routines can be listed and cancelled from Slack; a cancelled one stays quiet | Ask for the list, cancel one | 2026-10-25 |
 | A pasted recipe yields a shopping list | Paste a recipe | 2026-10-25 |

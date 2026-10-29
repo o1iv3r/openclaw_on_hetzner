@@ -12,7 +12,7 @@ flowchart TB
         direction TB
         repo["Git repo\nTerraform · cloud-init template\nPodman units · OpenClaw config\ntests · scripts · walkthroughs"]
         tf["terraform CLI\nlocal state, gitignored"]
-        env["Two local secrets files (gitignored, owner-only)\nlaptop-only: Hetzner token\nserver-bound: OpenAI key · Slack tokens · gateway token"]
+        env["Two local secrets files (gitignored, owner-only)\nlaptop-only: Hetzner token\nserver-bound: OpenAI key · OpenRouter key · Slack tokens · gateway token"]
         ssh["ssh · scp\nyour private key"]
         browser["Browser\nweb UI via tunnel"]
     end
@@ -21,6 +21,7 @@ flowchart TB
         hapi["Hetzner Cloud API"]
         slack["Slack\n(your private workspace)"]
         openai["OpenAI API\n(dedicated project,\nhard spend limit)"]
+        openrouter["OpenRouter API\n(songs only: Lyria 3 Pro,\nkey with monthly limit)"]
         web["Public web pages\n(untrusted content)"]
     end
 
@@ -36,7 +37,7 @@ flowchart TB
         subgraph SVC["Service user 'openclaw'  (boundary 5: unprivileged, rootless Podman)"]
             direction TB
             secrets["secrets env file\n(pushed over SSH,\nowner-only)"]
-            gw["OpenClaw gateway (container)\npinned stable version\nlistens 127.0.0.1:18789 + token\nholds: OpenAI key, Slack tokens,\nsession store, agent workspace"]
+            gw["OpenClaw gateway (container)\npinned stable version\nlistens 127.0.0.1:18789 + token\nholds: OpenAI and OpenRouter keys,\nSlack tokens, session store,\nagent workspace"]
             subgraph SBX["Tool sandboxes  (boundary 6: no network, read-only root, no capabilities)"]
                 sb["exec / read / write / process\nsees only the agent workspace"]
             end
@@ -54,6 +55,7 @@ flowchart TB
     phone --> slack
     gw -- "outbound websocket\n(socket mode, no inbound port)" --> slack
     gw -- "outbound HTTPS\n(OpenAI key)" --> openai
+    gw -- "music_generate\n(OpenRouter key)" --> openrouter
     gw -- "web_fetch / web_search\n(host side, not sandboxed)" --> web
     gw -- "podman run via the user's\nPodman socket (rootless)" --> sb
 ```
@@ -63,7 +65,7 @@ flowchart TB
 | # | Boundary | What crosses it | What it stops |
 |---|---|---|---|
 | 1 | Your laptop | Nothing inbound. Outbound only: Terraform to Hetzner, SSH to the server, browser to the tunnel. | Nothing on the server can reach your laptop. Terraform state and all secrets exist only here. Losing the laptop is a "rotate every key" event. |
-| 2 | Third-party accounts | Your keys, scoped: Hetzner token (laptop only), OpenAI key (server, one project with a hard limit), Slack tokens (server, one private workspace). | A leaked OpenAI key can spend at most the Token Budget. A leaked Slack token reaches an empty workspace. The Hetzner token never leaves the laptop, so the server cannot create servers. |
+| 2 | Third-party accounts | Your keys, scoped: Hetzner token (laptop only), OpenAI key (server, one project with a hard limit), OpenRouter key (server, monthly limit, one model), Slack tokens (server, one private workspace). | A leaked OpenAI key can spend at most the Token Budget, a leaked OpenRouter key at most the Music Budget. A leaked Slack token reaches an empty workspace. The Hetzner token never leaves the laptop, so the server cannot create servers. |
 | 3 | Hetzner firewall | TCP 22 inbound from anywhere. All outbound. | Every other inbound connection is dropped before it reaches the OS. The gateway port is not reachable from the internet even if it were misconfigured to bind publicly. |
 | 4 | Root on the OS | sudo from the admin user, which needs your SSH key. | The service user cannot install packages, change the firewall, read root's files, or touch other users. |
 | 5 | The service user | The gateway process and rootless Podman run here. Secrets file is readable by this user only. | A compromised gateway is one unprivileged user, not root (ADR 0001). This is the boundary Docker's socket would have erased. |
@@ -141,7 +143,7 @@ Where this design goes further (checked against the guide on 2026-09-11):
 | Who runs OpenClaw | SSH in as root, paths under root's home, Docker | One unprivileged service user with rootless Podman, so a compromised gateway is not root (ADR 0001) |
 | Tool sandboxing | Not mentioned, left to the reader | On for every session, no network, workspace only, browser and host-escape tools denied |
 | Secrets | One `.env` on the server, written by hand as root | Laptop-only and server-bound files; a push script that refuses to carry the Hetzner token; never in cloud-init or state |
-| Spending | Not covered | Hard cap on a dedicated OpenAI project, alert at 80 percent, the Token Budget as a named constraint |
+| Spending | Not covered | Hard cap on a dedicated OpenAI project, alert at 80 percent, the Token Budget as a named constraint; songs capped separately by a monthly limit on the OpenRouter key (Music Budget) |
 | Versions | Deferred to another page, no pinning strategy | Latest stable release, pinned exactly; upgrading is a one-line commit and a push |
 | Verification | None | Static tests on the laptop before a server exists, smoke test against the live box after every Rebuild |
 | Recovery and learning | Rebuild means redoing the clicks from memory | Rebuild is two commands and a runbook; every piece of infrastructure ships with a walkthrough |

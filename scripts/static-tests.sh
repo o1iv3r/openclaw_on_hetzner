@@ -86,7 +86,7 @@ sed "s/{{OPENCLAW_VERSION}}/$version/g" config/openclaw.json5 >"$work/openclaw.j
 # push retries that one error, and so does this.
 for attempt in 1 2 3 4 5; do
   if out=$("${engine[@]}" --rm --network none \
-    -e OPENCLAW_GATEWAY_TOKEN=static-test-placeholder-not-a-secret -e OPENAI_API_KEY=sk-proj-placeholder \
+    -e OPENCLAW_GATEWAY_TOKEN=static-test-placeholder-not-a-secret -e OPENAI_API_KEY=sk-proj-placeholder -e OPENROUTER_API_KEY=sk-or-v1-placeholder \
     -e SLACK_APP_TOKEN=xapp-placeholder -e SLACK_BOT_TOKEN=xoxb-placeholder -e SLACK_OPERATOR_USER_ID=U0PLACEHOLD \
     -e HOME=/home/node \
     -e OPENCLAW_STATE_DIR=/v/state -e OPENCLAW_CONFIG_PATH=/v/openclaw.json -e OPENCLAW_CONFIG_READONLY=1 \
@@ -130,8 +130,8 @@ want = [
     (t["sessions"]["visibility"] == "self", "session tools see the current session only"),
     (t["swarm"]["enabled"] is False, "swarm off"),
     (set(t["sandbox"]["tools"]) == {"alsoAllow"}, "sandbox tool gate only widened by alsoAllow, its default deny kept"),
-    (set(t["sandbox"]["tools"]["alsoAllow"]) <= {"cron", "web_fetch", "web_search", "memory_search", "memory_get"},
-     "sandbox tool gate opens only Routines, web and memory"),
+    (set(t["sandbox"]["tools"]["alsoAllow"]) <= {"cron", "web_fetch", "web_search", "memory_search", "memory_get", "music_generate"},
+     "sandbox tool gate opens only Routines, web, memory and songs"),
 ]
 d = c["agents"]["defaults"]
 models = ["openai/gpt-6-luna", "openai/gpt-6.1-sol"]
@@ -145,6 +145,9 @@ want += [
      "both models run on OpenClaw's own runtime (not the Codex harness)"),
     (not d.get("modelSelectionScope"), "/model changes only the session"),
     (d["heartbeat"] == {"every": "0m"}, "the built-in Heartbeat is off"),
+    (d["mediaModels"] == {"music": {"primary": "openrouter/google/lyria-3-pro-preview"}},
+     "songs only from Lyria 3 Pro through OpenRouter, no fallbacks"),
+    (set(d["mediaModels"]) == {"music"}, "no other media generation model configured"),
 ]
 slack = c["channels"]["slack"]
 want += [
@@ -160,13 +163,13 @@ want += [
     (c["commands"]["ownerAllowFrom"] == ["slack:${SLACK_OPERATOR_USER_ID}"], "the operator's Slack account is the only command owner"),
 ]
 for tool in ["group:ui", "group:nodes", "gateway", "plugins", "sessions_spawn", "sessions_send", "subagents",
-             "secrets", "skill_workshop", "image_generate"]:
+             "secrets", "skill_workshop", "image_generate", "video_generate"]:
     want.append((tool in t["deny"], f"{tool} denied"))
 want += [
     (c["skills"]["allowBundled"] == ["weather"], "the only bundled skill is weather"),
-    (d["skills"] == ["weather", "slack", "block-kit"], "the agent's skills are weather, slack and block-kit"),
+    (d["skills"] == ["weather", "slack", "block-kit", "song"], "the agent's skills are weather, slack, block-kit and song"),
 ]
-for tool in ["cron", "web_fetch", "web_search", "group:automation", "group:web"]:
+for tool in ["cron", "web_fetch", "web_search", "music_generate", "group:automation", "group:web", "group:media"]:
     want.append((tool not in t["deny"], f"{tool} not denied"))
 bad = [msg for ok, msg in want if not ok]
 for msg in bad:
@@ -175,6 +178,15 @@ if bad:
     sys.exit(1)
 print(f"ok ({len(want)} settings)")
 EOF
+
+step "repo skills: one SKILL.md each, named as its folder, and listed in the config"
+for f in config/skills/*/SKILL.md; do
+  name=$(basename "$(dirname "$f")")
+  grep -qx "name: $name" "$f" || { echo "$f: frontmatter name is not $name" >&2; exit 1; }
+  grep -qE '^description: .+' "$f" || { echo "$f: no description" >&2; exit 1; }
+  grep -q "\"$name\"" config/openclaw.json5 || { echo "$name is not in agents.defaults.skills" >&2; exit 1; }
+  echo "$name"
+done
 
 step "sandbox image is pinned"
 grep -qE '^FROM docker\.io/library/debian:bookworm-slim@sha256:[0-9a-f]{64}$' config/sandbox.Containerfile

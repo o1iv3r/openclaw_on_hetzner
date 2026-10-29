@@ -186,7 +186,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 
-TOTAL_STAGES=10
+TOTAL_STAGES=11
 
 # Sourcing would run `exit` inside your own shell and close the terminal.
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
@@ -220,7 +220,7 @@ umask 077
 
 SECRETS_DIR=secrets
 LAPTOP_ENV=$SECRETS_DIR/laptop.env   # Hetzner token, SSH key path: never leaves the laptop
-SERVER_ENV=$SECRETS_DIR/server.env   # OpenAI key, Slack tokens, gateway token: pushed to the server
+SERVER_ENV=$SECRETS_DIR/server.env   # OpenAI and OpenRouter keys, Slack tokens, gateway token: pushed to the server
 MANIFEST=config/slack-app-manifest.json
 mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"
@@ -272,6 +272,11 @@ verify() {
 bearer() { printf 'Authorization: Bearer %s' "$1"; }
 hetzner_ok() { bearer "$1" | curl -fsS -H @- https://api.hetzner.cloud/v1/servers; }
 openai_ok()  { bearer "$1" | curl -fsS -H @- https://api.openai.com/v1/models; }
+# Prints the key's limit and its reset period, e.g. "5 monthly".
+openrouter_limit() {
+  bearer "$1" | curl -fsS -H @- https://openrouter.ai/api/v1/key |
+    python3 -c 'import json, sys; d = json.load(sys.stdin)["data"]; print(d.get("limit"), d.get("limit_reset"))'
+}
 slack_call() { bearer "$1" | curl -fsS -X POST -H @- "https://slack.com/api/$2" ${3:+--data "$3"}; }
 slack_ok()   { slack_call "$@" | grep -q '"ok":true'; }
 
@@ -382,6 +387,46 @@ openai_key() {
 run_stage "$SERVER_ENV" "OpenAI: API key" openai_key OPENAI_API_KEY
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
+openrouter_key() {
+  local got
+  say "Songs come from Google's Lyria 3 Pro through OpenRouter, about USD 0.08 each."
+  say "Its key gets its own monthly limit, separate from the Token Budget:"
+  say "once it is reached, OpenRouter refuses requests until the next month."
+  open_url "https://openrouter.ai/settings/credits"
+  step "Sign up or log in, then buy credits (the smallest amount is plenty)."
+  step "Leave auto top-up off: the credits are a second cap on top of the key's limit."
+  open_url "https://openrouter.ai/settings/keys"
+  step "'Create API Key', name it 'openclaw-music'."
+  step "Credit limit: 5. Reset limit: Monthly. Then 'Create', and copy the key."
+  note "OpenRouter shows the key only once. Labels may differ slightly."
+  ask_checked OPENROUTER_LIMIT_USD "Credit limit you entered (USD):" '^[0-9]+([.][0-9]{1,2})?$' "a number like 5"
+  while :; do
+    ask_checked OPENROUTER_API_KEY "Paste the OpenRouter key:" '^sk-or-' "OpenRouter keys start with sk-or-v1-" secret
+    got=$(openrouter_limit "$OPENROUTER_API_KEY" 2>/dev/null || true)
+    if [[ -z "$got" ]]; then
+      warn "OpenRouter rejected the key, or could not be reached."
+    elif python3 -c 'import sys; l, r = sys.argv[1].split(); sys.exit(not (r == "monthly" and l != "None" and float(l) == float(sys.argv[2])))' "$got" "$OPENROUTER_LIMIT_USD"; then
+      printf '  %s✓%s OpenRouter key accepted, limit USD %s, resets monthly
+' "$GREEN" "$RESET" "${got%% *}"
+      break
+    else
+      warn "OpenRouter reports limit and reset '$got', not '$OPENROUTER_LIMIT_USD monthly'."
+      step "Fix it on the key's page (Settings → API Keys → the key → edit)."
+    fi
+    confirm "Keep it anyway?" && break
+  done
+  step "Second fence: Settings → Workspaces → Default → Guardrails → 'New Guardrail'."
+  step "Model allowlist: only 'google/lyria-3-pro-preview'. Save, then under"
+  step "the guardrail's 'API Keys' assign 'openclaw-music'."
+  until confirm "Is the guardrail saved and assigned to the key?"; do
+    step "Go back to Guardrails and assign it under 'API Keys'."
+  done
+  ENV_FILE=$LAPTOP_ENV write_env OPENROUTER_LIMIT_USD "$OPENROUTER_LIMIT_USD"
+  write_env OPENROUTER_API_KEY "$OPENROUTER_API_KEY"
+}
+run_stage "$SERVER_ENV" "OpenRouter: music key with a monthly limit" openrouter_key OPENROUTER_API_KEY
+
+# ── 7 ─────────────────────────────────────────────────────────────────────
 slack_workspace() {
   say "You talk to the agent in a free Slack workspace where you are the only member."
   open_url "https://slack.com/get-started#/createnew"
@@ -390,7 +435,7 @@ slack_workspace() {
 }
 run_stage "$SERVER_ENV" "Slack: your private workspace" slack_workspace SLACK_BOT_TOKEN SLACK_APP_TOKEN
 
-# ── 7 ─────────────────────────────────────────────────────────────────────
+# ── 8 ─────────────────────────────────────────────────────────────────────
 slack_app() {
   say "The agent joins the workspace as a Slack app in Socket Mode: the server"
   say "opens the connection to Slack, so no port has to be opened on the server."
@@ -419,7 +464,7 @@ slack_app() {
 }
 run_stage "$SERVER_ENV" "Slack: the app and its two tokens" slack_app SLACK_APP_TOKEN SLACK_BOT_TOKEN
 
-# ── 8 ─────────────────────────────────────────────────────────────────────
+# ── 9 ─────────────────────────────────────────────────────────────────────
 slack_user() {
   local name
   say "The agent answers only one Slack user: you. It needs your member ID."
@@ -439,7 +484,7 @@ slack_user() {
 }
 run_stage "$SERVER_ENV" "Slack: your member ID" slack_user SLACK_OPERATOR_USER_ID
 
-# ── 9 ─────────────────────────────────────────────────────────────────────
+# ── 10 ────────────────────────────────────────────────────────────────────
 gateway_token() {
   say "The gateway token is the password for the OpenClaw web UI, which you"
   say "reach through an SSH tunnel. Nothing to click: this wizard makes one."
@@ -450,7 +495,7 @@ gateway_token() {
 }
 run_stage "$SERVER_ENV" "Gateway token" gateway_token OPENCLAW_GATEWAY_TOKEN
 
-# ── 10 ────────────────────────────────────────────────────────────────────
+# ── 11 ────────────────────────────────────────────────────────────────────
 check_files() {
   local f ok=1 hcloud key
   chmod 600 "$LAPTOP_ENV" "$SERVER_ENV"
@@ -476,7 +521,7 @@ run_stage "$SERVER_ENV" "Check the secrets files" check_files
 
 WRITTEN_ENV=()   # finish would name only one file; list both instead
 finish
-note "laptop-only:  $LAPTOP_ENV  (HCLOUD_TOKEN, SSH_KEY_PATH, OpenAI limit values)"
-note "server-bound: $SERVER_ENV  (OPENAI_API_KEY, SLACK_*, OPENCLAW_GATEWAY_TOKEN)"
+note "laptop-only:  $LAPTOP_ENV  (HCLOUD_TOKEN, SSH_KEY_PATH, OpenAI and OpenRouter limit values)"
+note "server-bound: $SERVER_ENV  (OPENAI_API_KEY, OPENROUTER_API_KEY, SLACK_*, OPENCLAW_GATEWAY_TOKEN)"
 note "Re-run scripts/wizard.sh any time to change a single value."
 printf '\n'

@@ -79,10 +79,18 @@
         "openai/gpt-6-luna": { alias: "luna", agentRuntime: { id: "openclaw" } },
         "openai/gpt-6.1-sol": { alias: "sol", agentRuntime: { id: "openclaw" } },
       },
-      // The only skills listed in the prompt: weather, and the Slack plugin's two.
-      // The others need macOS, a browser, a paired device or a Scope this agent
-      // lacks, or would install code (clawhub, skill-creator).
-      skills: ["weather", "slack", "block-kit"],
+      // Songs for music_generate: Lyria 3 Pro through OpenRouter, nothing else.
+      // The key (OPENROUTER_API_KEY in server.env) has its own monthly limit,
+      // apart from the Token Budget. No fallbacks: an explicit list stops
+      // OpenClaw from trying other music providers.
+      mediaModels: {
+        music: { primary: "openrouter/google/lyria-3-pro-preview" },
+      },
+      // The only skills listed in the prompt: weather, the Slack plugin's two,
+      // and song (config/skills, installed by the push). The others need macOS,
+      // a browser, a paired device or a Scope this agent lacks, or would
+      // install code (clawhub, skill-creator).
+      skills: ["weather", "slack", "block-kit", "song"],
       // A host path: the sandboxes mount it, and the host's Podman resolves it.
       workspace: "/home/openclaw/.openclaw/workspace",
       // Every session's shell, file and process tools run in a Podman container
@@ -128,6 +136,7 @@
       "secrets", // the agent has no business with OpenClaw's secret store
       "skill_workshop", // writes new skills
       "image_generate", // paid image calls on the OpenAI key
+      "video_generate", // paid video calls on the OpenRouter key; music_generate stays
       "presence",
       "ask_user", // it can ask in plain text
       "progress_card",
@@ -155,9 +164,9 @@
     swarm: { enabled: false },
     // Sandboxed sessions (all of them) get a second, narrower tool gate. These
     // run on the gateway, not in the sandbox, and are needed: Routines, web
-    // search and fetch, the agent's memory. Everything else keeps its default.
+    // search and fetch, the agent's memory, songs. Everything else keeps its default.
     sandbox: {
-      tools: { alsoAllow: ["cron", "web_fetch", "web_search", "memory_search", "memory_get"] },
+      tools: { alsoAllow: ["cron", "web_fetch", "web_search", "memory_search", "memory_get", "music_generate"] },
     },
   },
 }

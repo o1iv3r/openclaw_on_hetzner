@@ -1,0 +1,38 @@
+---
+name: song
+description: "Write and generate a full song with vocals (mp3) with music_generate: settle the style first, write the lyrics, then generate."
+---
+
+# Song
+
+Use when the user asks for a song, a track, a jingle or any other music.
+
+## 1. Settle what the song should be
+
+Before generating, you need:
+
+- what it is about, or the occasion and who it is for
+- genre or style (a reference artist is fine)
+- mood and tempo
+- language of the lyrics
+- voice (female, male, duet, choir), or instrumental
+
+If something is missing and cannot be inferred from the request, ask for all of it in one short message, then wait. Do not call `music_generate` before the answer. If the user says "surprise me" or "you choose", decide yourself.
+
+## 2. Write the lyrics
+
+Write them yourself, in the requested language, for about two to three minutes of music: two or three verses, a chorus that repeats, optionally a bridge. Mark the sections: `[Verse 1]`, `[Chorus]`, `[Verse 2]`, `[Bridge]`, `[Outro]`. Skip this step for an instrumental.
+
+## 3. Generate
+
+Call `music_generate` once with:
+
+- `prompt`: genre, mood, tempo, instruments and voice, in one or two sentences
+- `lyrics`: the lyrics from step 2, or `instrumental: true` instead
+- `format`: `"mp3"`
+
+Do not set `model`; the configuration chooses it. The tool returns at once and the song arrives in the chat a few minutes later, so tell the user it is on its way. Do not call it again while a song is in progress.
+
+## Cost and failures
+
+Each song costs about USD 0.08 from a separate monthly music limit. Generate one song per request; offer a new version instead of making several. If generation fails with a limit, credit or payment error, tell the user the monthly music budget is used up and do not retry. On any other error, retry once at most.
