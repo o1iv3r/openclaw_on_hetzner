@@ -5,7 +5,7 @@ Accessed 2026-10-29, for #29. Question: through which provider should the agent 
 ## Summary
 
 - OpenClaw (2026.10.6) has a built-in `music_generate` tool with five providers: ComfyUI, fal, Google, MiniMax, OpenRouter [1][2]. MiniMax direct is excluded (China-based platform); ComfyUI is self-hosted and too heavy for the CX23. The comparison was narrowed to **OpenRouter** and **fal**.
-- **Decision: OpenRouter, `google/lyria-3-pro-preview`, no fallback, USD 5/month key limit.** Cheapest full song (USD 0.08), highest vocal Elo of the options, served by Google AI Studio, and the only option with a per-key monthly limit that blocks requests [3][4][6].
+- **Decision (revised the same day): fal, `google/lyria-3.5`, no fallback, USD 5/month of prepaid credits with auto top-up off, key restricted to that one model.** Highest vocal Elo of the reachable models (1051), USD 0.10 per song, no preview label [6][13]. The first choice, OpenRouter with `google/lyria-3-pro-preview` (USD 0.08, the only per-key monthly limit), was dropped because the preview endpoint's uptime was about 2 percent that day [3][4]. See *Revision* below.
 - fal's MiniMax Music 2.6 costs about twice as much (USD 0.15 per song), ranks lower on vocals, has no per-key spend limit (only a prepaid balance that locks the account when it runs low, no monthly reset), and its hosting path is undocumented: fal may forward to MiniMax's API, whose Global and CN regions are separate [5][7][8][9].
 - Quality numbers are rough: arena snapshots disagree, and the vocal leaders (Suno, Mureka) are not reachable through OpenClaw [6][10].
 
@@ -14,6 +14,7 @@ Accessed 2026-10-29, for #29. Question: through which provider should the agent 
 | Route | Model | Price | AA vocal Elo [6] | Inference | Spend cap |
 |---|---|---|---|---|---|
 | OpenRouter | Lyria 3 Pro (Google) | USD 0.08 per song [3] | 1048 (rank 4-6) | Google AI Studio [3] | Per-key USD limit, daily/weekly/monthly reset, requests rejected at the limit [4] |
+| fal | **Lyria 3.5 (Google)** | USD 0.10 per generation [13] | 1051 (rank 3-5) | fal, provider path not stated | Prepaid balance; key can be limited to this model [9][14] |
 | fal | MiniMax Music 2.6 | USD 0.15 per song [5] | 998 (rank 8-12) | Not documented | Prepaid balance; account locks below a threshold [9] |
 | fal | ACE-Step | USD 0.0002 per second, about 0.04 for 3 min, wav [7] | Not ranked | fal, presumably | Same as above |
 
@@ -39,6 +40,13 @@ Not candidates: Lyria 3 Clip (30 s clips, USD 0.04 [3]); Stable Audio (instrumen
 - No per-key spend limit documented. Keys can be restricted to specific models. The account locks when the credit balance drops below a threshold [9].
 - Data path for MiniMax models: not stated on fal's pages. MiniMax runs separate Global (`api.minimax.io`) and CN (`api.minimaxi.com`) platforms. UNVERIFIED.
 
+## Revision: fal and Lyria 3.5
+
+- fal endpoint `google/lyria-3.5`: USD 0.10 per generation, mp3 output. Input schema `Lyria35Input`: `prompt` (required, 1 to 5000 characters; genre, mood, instruments, tempo, vocals, structure, length hints such as "a 2-minute track" or timestamped sections; languages English, German, Spanish, French, Hindi, Japanese, Korean, Portuguese), `image_url`, `enable_safety_checker`, deprecated `negative_prompt`. No lyrics, instrumental, duration or format fields. Output: `audio` (File with `url`), `lyrics` [13][15].
+- OpenClaw 2026.10.6's fal music provider lists only MiniMax 2.6, ACE-Step and Stable Audio 2.5, but a provider-qualified ref (`fal/google/lyria-3.5`) is passed through unchecked to `https://fal.run/<model>`. For models it does not special-case it sends the MiniMax body: `prompt`, `lyrics` if given, `lyrics_optimizer: true` when there are neither lyrics nor instrumental, `duration` if given, and `audio_setting` (sample rate, bitrate, format). The response's `audio.url` is what OpenClaw downloads, so the output fits. Whether fal ignores or rejects the extra fields is UNVERIFIED until the first live song. Source: `extensions/fal/music-generation-provider.ts` and `dist/runtime-shared-*.mjs` in the pinned image.
+- Hence lyrics go inside the prompt. The provider's own timeout is 180 s; `mediaModels.music.timeoutMs: 300000` raises it, since fal answers synchronously once the song is done.
+- fal keys: presets (API, SERVERLESS, ...) and an *Allowed models* list fixed at creation; a key with a list may call only those models. No spending limit per key is documented [14]. With an invalid key, `GET https://api.fal.ai/v1/models?endpoint_id=google/lyria-3.5` and `POST https://fal.run/google/lyria-3.5` return 401 (checked 2026-10-29).
+
 ## OpenClaw integration notes
 
 - Config: `agents.defaults.mediaModels.music` with `primary`, `fallbacks`, `timeoutMs` (default 300000, minimum 120000). An explicit list limits fallback to that list [2].
@@ -60,3 +68,6 @@ Not candidates: Lyria 3 Clip (30 s clips, USD 0.04 [3]); Stable Audio (instrumen
 10. https://artificialanalysis.ai/music/leaderboard/instrumental
 11. https://huggingface.co/datasets/m-a-p/WildSongBench/blob/main/benchmark/results.md
 12. https://docs.openclaw.ai/channels/slack/media
+13. https://fal.ai/models/google/lyria-3.5
+14. https://fal.ai/docs/documentation/model-apis/authentication/key-based.md
+15. https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=google/lyria-3.5

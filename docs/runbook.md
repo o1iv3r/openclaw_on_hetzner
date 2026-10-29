@@ -46,22 +46,13 @@ The Token Budget is enforced by OpenAI, not by anything on the server, so it is 
    Expected: `['gpt-6-luna', 'gpt-6.1-sol', 'gpt-transcribe']`: `modelPolicy.allow` and `tools.media.models` in `config/openclaw.json5`. More models mean the key's or project's model restriction was widened; OpenClaw's allowlist still holds, but the second fence is gone.
 6. Record the check in the table below with the date. If anything differs, fix it in the dashboard, or re-run the wizard's OpenAI stage so `laptop.env` matches what is set.
 
-## Monthly check: OpenRouter key limit and guardrail
+## Monthly check: fal credits and key
 
-The Music Budget is enforced by OpenRouter, on the key. Check it when you check OpenAI's.
+The Music Budget is the prepaid fal balance: fal has no spending limit on keys, so nothing else stops songs. Check it when you check OpenAI's.
 
-1. The key's limit equals `OPENROUTER_LIMIT_USD` in `secrets/laptop.env` and resets monthly. This prints both, and the month's spend, without printing the key:
-
-   ```bash
-   grep OPENROUTER_LIMIT_USD secrets/laptop.env
-   ( . secrets/server.env; printf 'Authorization: Bearer %s\n' "$OPENROUTER_API_KEY" ) |
-     curl -fsS -H @- https://openrouter.ai/api/v1/key |
-     python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["limit"], d["limit_reset"], "spent this month:", d["usage_monthly"])'
-   ```
-
-   Expected: `5 monthly spent this month: ...`. `None` means the key has no limit: set one on [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys).
-2. On [openrouter.ai](https://openrouter.ai) → *Settings* → *Workspaces* → *Default* → *Guardrails*: the guardrail allows only `google/lyria-3-pro-preview` and is assigned to the key `openclaw-music`.
-3. Auto top-up on *Settings* → *Credits* is off.
+1. On [fal.ai/dashboard/billing](https://fal.ai/dashboard/billing): auto top-up is off, and the balance is what you expect. Buy credits by hand only, at most USD 5 a month.
+2. On [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys): `openclaw-music` is the only key besides any you use yourself, and its allowed models are `google/lyria-3.5` only.
+3. On [fal.ai/dashboard/usage](https://fal.ai/dashboard/usage): only `google/lyria-3.5` calls, at about USD 0.10 each.
 4. Record the check in the table below.
 
 ## Manual checklist
@@ -71,7 +62,7 @@ Run after every Rebuild, and after a push that touched Slack or the model. Recor
 | Check | How | Last done |
 |---|---|---|
 | OpenAI hard limit and 80 percent alert are on the project | Section above | 2026-10-25 |
-| OpenRouter key has its monthly limit and the Lyria-only guardrail | Section above | not yet |
+| fal auto top-up is off and the key may call only Lyria 3.5 | Section above | not yet |
 | A Slack message from your phone gets a reply | Walkthrough 05, "Check it yourself", 1 | 2026-10-25 |
 | Thinking level and model switch take effect | Walkthrough 05, 2 to 5 | 2026-10-25 |
 | A model outside the allowlist is refused | Walkthrough 05, 6 | 2026-10-25 |

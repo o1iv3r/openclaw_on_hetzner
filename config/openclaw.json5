@@ -79,12 +79,13 @@
         "openai/gpt-6-luna": { alias: "luna", agentRuntime: { id: "openclaw" } },
         "openai/gpt-6.1-sol": { alias: "sol", agentRuntime: { id: "openclaw" } },
       },
-      // Songs for music_generate: Lyria 3 Pro through OpenRouter, nothing else.
-      // The key (OPENROUTER_API_KEY in server.env) has its own monthly limit,
-      // apart from the Token Budget. No fallbacks: an explicit list stops
-      // OpenClaw from trying other music providers.
+      // Songs for music_generate: Google's Lyria 3.5 through fal, nothing else.
+      // The key (FAL_KEY in server.env) may call this one model and draws on
+      // prepaid fal credits, apart from the Token Budget. No fallbacks: an
+      // explicit list stops OpenClaw from trying other music providers. fal
+      // answers only when the song is done, so the wait is raised from 3 minutes.
       mediaModels: {
-        music: { primary: "openrouter/google/lyria-3-pro-preview" },
+        music: { primary: "fal/google/lyria-3.5", timeoutMs: 300000 },
       },
       // The only skills listed in the prompt: weather, the Slack plugin's two,
       // and song (config/skills, installed by the push). The others need macOS,
@@ -136,7 +137,7 @@
       "secrets", // the agent has no business with OpenClaw's secret store
       "skill_workshop", // writes new skills
       "image_generate", // paid image calls on the OpenAI key
-      "video_generate", // paid video calls on the OpenRouter key; music_generate stays
+      "video_generate", // paid video calls on the fal key; music_generate stays
       "presence",
       "ask_user", // it can ask in plain text
       "progress_card",

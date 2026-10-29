@@ -220,7 +220,7 @@ umask 077
 
 SECRETS_DIR=secrets
 LAPTOP_ENV=$SECRETS_DIR/laptop.env   # Hetzner token, SSH key path: never leaves the laptop
-SERVER_ENV=$SECRETS_DIR/server.env   # OpenAI and OpenRouter keys, Slack tokens, gateway token: pushed to the server
+SERVER_ENV=$SECRETS_DIR/server.env   # OpenAI and fal keys, Slack tokens, gateway token: pushed to the server
 MANIFEST=config/slack-app-manifest.json
 mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"
@@ -272,10 +272,12 @@ verify() {
 bearer() { printf 'Authorization: Bearer %s' "$1"; }
 hetzner_ok() { bearer "$1" | curl -fsS -H @- https://api.hetzner.cloud/v1/servers; }
 openai_ok()  { bearer "$1" | curl -fsS -H @- https://api.openai.com/v1/models; }
-# Prints the key's limit and its reset period, e.g. "5 monthly".
-openrouter_limit() {
-  bearer "$1" | curl -fsS -H @- https://openrouter.ai/api/v1/key |
-    python3 -c 'import json, sys; d = json.load(sys.stdin)["data"]; print(d.get("limit"), d.get("limit_reset"))'
+fal_ok()     { printf 'Authorization: Key %s' "$1" | curl -fsS -H @- 'https://api.fal.ai/v1/models?endpoint_id=google/lyria-3.5'; }
+# HTTP status of an empty request to a fal model: 422 (missing prompt, nothing
+# generated, nothing charged) if the key may call it, 401 or 403 if not.
+fal_status() {
+  printf 'Authorization: Key %s' "$1" |
+    curl -sS -o /dev/null -w '%{http_code}' -X POST -H @- -H 'Content-Type: application/json' -d '{}' "https://fal.run/$2"
 }
 slack_call() { bearer "$1" | curl -fsS -X POST -H @- "https://slack.com/api/$2" ${3:+--data "$3"}; }
 slack_ok()   { slack_call "$@" | grep -q '"ok":true'; }
@@ -387,44 +389,35 @@ openai_key() {
 run_stage "$SERVER_ENV" "OpenAI: API key" openai_key OPENAI_API_KEY
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
-openrouter_key() {
-  local got
-  say "Songs come from Google's Lyria 3 Pro through OpenRouter, about USD 0.08 each."
-  say "Its key gets its own monthly limit, separate from the Token Budget:"
-  say "once it is reached, OpenRouter refuses requests until the next month."
-  open_url "https://openrouter.ai/settings/credits"
-  step "Sign up or log in, then buy credits (the smallest amount is plenty)."
-  step "Leave auto top-up off: the credits are a second cap on top of the key's limit."
-  open_url "https://openrouter.ai/settings/keys"
-  step "'Create API Key', name it 'openclaw-music'."
-  step "Credit limit: 5. Reset limit: Monthly. Then 'Create', and copy the key."
-  note "OpenRouter shows the key only once. Labels may differ slightly."
-  ask_checked OPENROUTER_LIMIT_USD "Credit limit you entered (USD):" '^[0-9]+([.][0-9]{1,2})?$' "a number like 5"
+fal_key() {
+  local other
+  say "Songs come from Google's Lyria 3.5 through fal, about USD 0.10 each."
+  say "fal is prepaid and has no spending limit on keys: the credits you buy are"
+  say "the Music Budget. Once they are used up, fal refuses requests until you buy more."
+  open_url "https://fal.ai/dashboard/billing"
+  step "Sign up or log in, then buy USD 5 of credits (or the smallest amount fal sells)."
+  step "Leave auto top-up off: without it, the balance is a hard cap."
+  open_url "https://fal.ai/dashboard/keys"
+  step "Create a key named 'openclaw-music' with the 'API' preset, no expiry."
+  step "On its 'Allowed models' tab add only 'google/lyria-3.5'. Create, and copy the key."
+  note "fal shows the key only once, and the model list cannot be changed later."
+  note "Labels may differ slightly."
   while :; do
-    ask_checked OPENROUTER_API_KEY "Paste the OpenRouter key:" '^sk-or-' "OpenRouter keys start with sk-or-v1-" secret
-    got=$(openrouter_limit "$OPENROUTER_API_KEY" 2>/dev/null || true)
-    if [[ -z "$got" ]]; then
-      warn "OpenRouter rejected the key, or could not be reached."
-    elif python3 -c 'import sys; l, r = sys.argv[1].split(); sys.exit(not (r == "monthly" and l != "None" and float(l) == float(sys.argv[2])))' "$got" "$OPENROUTER_LIMIT_USD"; then
-      printf '  %s✓%s OpenRouter key accepted, limit USD %s, resets monthly
-' "$GREEN" "$RESET" "${got%% *}"
+    ask_checked FAL_KEY "Paste the fal key:" '^[^:[:space:]]+:[^:[:space:]]+$' "fal keys look like id:secret" secret
+    verify "fal key" fal_ok "$FAL_KEY" || continue
+    # Allowed models, checked without generating anything.
+    other=$(fal_status "$FAL_KEY" fal-ai/flux/schnell || true)
+    if [[ "$other" == 401 || "$other" == 403 ]]; then
+      printf '  %s✓%s The key may not call other models\n' "$GREEN" "$RESET"
       break
-    else
-      warn "OpenRouter reports limit and reset '$got', not '$OPENROUTER_LIMIT_USD monthly'."
-      step "Fix it on the key's page (Settings → API Keys → the key → edit)."
     fi
+    warn "The key may call other fal models (HTTP $other), not only google/lyria-3.5."
+    step "Delete it, and create a new one with 'Allowed models' set."
     confirm "Keep it anyway?" && break
   done
-  step "Second fence: Settings → Workspaces → Default → Guardrails → 'New Guardrail'."
-  step "Model allowlist: only 'google/lyria-3-pro-preview'. Save, then under"
-  step "the guardrail's 'API Keys' assign 'openclaw-music'."
-  until confirm "Is the guardrail saved and assigned to the key?"; do
-    step "Go back to Guardrails and assign it under 'API Keys'."
-  done
-  ENV_FILE=$LAPTOP_ENV write_env OPENROUTER_LIMIT_USD "$OPENROUTER_LIMIT_USD"
-  write_env OPENROUTER_API_KEY "$OPENROUTER_API_KEY"
+  write_env FAL_KEY "$FAL_KEY"
 }
-run_stage "$SERVER_ENV" "OpenRouter: music key with a monthly limit" openrouter_key OPENROUTER_API_KEY
+run_stage "$SERVER_ENV" "fal: music key and prepaid credits" fal_key FAL_KEY
 
 # ── 7 ─────────────────────────────────────────────────────────────────────
 slack_workspace() {
@@ -521,7 +514,7 @@ run_stage "$SERVER_ENV" "Check the secrets files" check_files
 
 WRITTEN_ENV=()   # finish would name only one file; list both instead
 finish
-note "laptop-only:  $LAPTOP_ENV  (HCLOUD_TOKEN, SSH_KEY_PATH, OpenAI and OpenRouter limit values)"
-note "server-bound: $SERVER_ENV  (OPENAI_API_KEY, OPENROUTER_API_KEY, SLACK_*, OPENCLAW_GATEWAY_TOKEN)"
+note "laptop-only:  $LAPTOP_ENV  (HCLOUD_TOKEN, SSH_KEY_PATH, OpenAI limit values)"
+note "server-bound: $SERVER_ENV  (OPENAI_API_KEY, FAL_KEY, SLACK_*, OPENCLAW_GATEWAY_TOKEN)"
 note "Re-run scripts/wizard.sh any time to change a single value."
 printf '\n'

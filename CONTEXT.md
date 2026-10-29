@@ -9,7 +9,7 @@ The hard monthly cap on model-provider spend, EUR 10. When exhausted, the agent 
 _Avoid_: budget (unqualified), cost limit, quota
 
 **Music Budget**:
-The hard monthly cap on song generation, USD 5, enforced as a limit on the OpenRouter key. Separate from the Token Budget: songs do not draw on it, but the agent turns around a song do.
+The cap on song generation, USD 5 a month: prepaid fal credits with auto top-up off, so fal refuses songs once they are used up, topped up by hand at most USD 5 a month. Separate from the Token Budget: songs do not draw on it, but the agent turns around a song do.
 _Avoid_: song quota, music limit
 
 **Server Cost**:

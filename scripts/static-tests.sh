@@ -86,7 +86,7 @@ sed "s/{{OPENCLAW_VERSION}}/$version/g" config/openclaw.json5 >"$work/openclaw.j
 # push retries that one error, and so does this.
 for attempt in 1 2 3 4 5; do
   if out=$("${engine[@]}" --rm --network none \
-    -e OPENCLAW_GATEWAY_TOKEN=static-test-placeholder-not-a-secret -e OPENAI_API_KEY=sk-proj-placeholder -e OPENROUTER_API_KEY=sk-or-v1-placeholder \
+    -e OPENCLAW_GATEWAY_TOKEN=static-test-placeholder-not-a-secret -e OPENAI_API_KEY=sk-proj-placeholder -e FAL_KEY=fal-placeholder \
     -e SLACK_APP_TOKEN=xapp-placeholder -e SLACK_BOT_TOKEN=xoxb-placeholder -e SLACK_OPERATOR_USER_ID=U0PLACEHOLD \
     -e HOME=/home/node \
     -e OPENCLAW_STATE_DIR=/v/state -e OPENCLAW_CONFIG_PATH=/v/openclaw.json -e OPENCLAW_CONFIG_READONLY=1 \
@@ -145,8 +145,8 @@ want += [
      "both models run on OpenClaw's own runtime (not the Codex harness)"),
     (not d.get("modelSelectionScope"), "/model changes only the session"),
     (d["heartbeat"] == {"every": "0m"}, "the built-in Heartbeat is off"),
-    (d["mediaModels"] == {"music": {"primary": "openrouter/google/lyria-3-pro-preview"}},
-     "songs only from Lyria 3 Pro through OpenRouter, no fallbacks"),
+    (d["mediaModels"] == {"music": {"primary": "fal/google/lyria-3.5", "timeoutMs": 300000}},
+     "songs only from Lyria 3.5 through fal, no fallbacks, 5-minute wait"),
     (set(d["mediaModels"]) == {"music"}, "no other media generation model configured"),
 ]
 slack = c["channels"]["slack"]

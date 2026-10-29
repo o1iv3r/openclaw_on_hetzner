@@ -25,14 +25,12 @@ Write them yourself, in the requested language, for about two to three minutes o
 
 ## 3. Generate
 
-Call `music_generate` once with:
+The model takes everything in one text, the `prompt`, up to 5000 characters. Call `music_generate` once with:
 
-- `prompt`: genre, mood, tempo, instruments and voice, in one or two sentences
-- `lyrics`: the lyrics from step 2, or `instrumental: true` instead
-- `format`: `"mp3"`
+- `prompt`: first one or two sentences on genre, mood, tempo, instruments, voice, language and length ("about two and a half minutes"), then the lyrics from step 2 with their section markers. For an instrumental, say "instrumental, no vocals" instead of lyrics.
 
-Do not set `model`; the configuration chooses it. The tool returns at once and the song arrives in the chat a few minutes later, so tell the user it is on its way. Do not call it again while a song is in progress.
+Do not pass `lyrics`, `instrumental`, `durationSeconds`, `format` or `model`: the model ignores the first four, and the configuration chooses the model. The tool returns at once and the song arrives in the chat a few minutes later as an mp3, so tell the user it is on its way. Do not call it again while a song is in progress.
 
 ## Cost and failures
 
-Each song costs about USD 0.08 from a separate monthly music limit. Generate one song per request; offer a new version instead of making several. If generation fails with a limit, credit or payment error, tell the user the monthly music budget is used up and do not retry. On any other error, retry once at most.
+Each song costs about USD 0.10 from a separate prepaid music balance. Generate one song per request; offer a new version instead of making several. If generation fails with a balance, credit, payment or locked-account error, tell the user the music balance is used up and do not retry. On any other error, retry once at most.

@@ -19,7 +19,7 @@ The server is disposable: destroying it and recreating it from the code (a *Rebu
 
 All commands run on your laptop, from the repo root.
 
-**Once: accounts and secrets.** Creates the Hetzner, OpenAI, OpenRouter and Slack credentials and writes them to `secrets/` ([walkthrough 01](walkthroughs/01-accounts-and-secrets.md)).
+**Once: accounts and secrets.** Creates the Hetzner, OpenAI, fal and Slack credentials and writes them to `secrets/` ([walkthrough 01](walkthroughs/01-accounts-and-secrets.md)).
 
 ```bash
 scripts/wizard.sh

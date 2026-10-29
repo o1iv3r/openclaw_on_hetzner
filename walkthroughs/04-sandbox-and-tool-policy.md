@@ -57,7 +57,7 @@ The architecture names the attack it worries about most: a web page the agent re
 | fetch more web pages, or send the content of the conversation to a web address with `web_fetch` | **Succeeds.** `web_fetch` and `web_search` run in the gateway, not the sandbox; they are the point of the Web Agent. What can leak is what is in the conversation, which on day one is nothing personal. |
 | create a Routine that runs every minute | **Succeeds,** within limits: Routines are agent turns that use the same sandbox and policy, and every turn draws on the Token Budget, which OpenAI enforces. |
 | spend tokens | **Succeeds** up to the Token Budget (boundary 2). |
-| generate songs over and over | **Succeeds** up to the Music Budget, which OpenRouter enforces on its key (walkthrough 06). |
+| generate songs over and over | **Succeeds** until the prepaid fal credits, the Music Budget, are used up (walkthrough 06). |
 
 Not protected at all, by design: the gateway itself. It holds the keys, runs `web_fetch` on the host, and talks to Podman. A bug in OpenClaw that lets tool output take over the gateway is outside what a sandbox can stop; the boundaries below it (the unprivileged `openclaw` user, the firewall, the spend cap) are what limit that. Also outside the agent's reach but worth knowing: Routines of the "command" kind run shell on the gateway host without a sandbox. Only you can create them, with the gateway token (`openclaw automations add --command ...`); the agent's `automations` tool cannot.
 
