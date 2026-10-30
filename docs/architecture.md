@@ -114,19 +114,6 @@ sequenceDiagram
 
 **Web UI** (arrow 3): browser → local port on the laptop → SSH tunnel → server loopback → gateway, with the gateway token. Nothing listens publicly.
 
-## What comes next: the Vault and the agent split
-
-The first planned Scope is a notes **Vault**: a folder of Markdown files inside the agent workspace, mirrored to one private GitHub repository. Three things keep it inside the existing boundaries:
-
-- **The sync runs outside the sandbox.** A systemd timer under the service user commits and pushes; sandboxes have no network, so the agent can write notes but cannot push. The timer authenticates with a GitHub deploy key scoped to that one repository, which cannot see any other repo and cannot be widened. The key lives outside the sandbox; the agent never reads it.
-- **The repository metadata is outside the sandbox too.** A normal checkout inside the workspace would hand the agent a writable `.git` directory, and git runs whatever it finds there: hooks, a custom hooks path, an SSH command, a filesystem monitor. The next timer-driven commit would execute it as the service user, with the deploy key and network. So the Vault folder is a plain working tree with no `.git` inside it. The git directory lives elsewhere in the service user's home, and the timer addresses both explicitly (separate git-dir and work-tree). The timer's git configuration also points hooks at an empty directory. The sandbox sees Markdown files and nothing else; symlinks the agent creates are stored as links, not followed, so they cannot pull outside files into a commit. The smoke test asserts that no `.git` directory is visible from inside the sandbox and that the timer's hooks path is empty.
-- **Two agents, two workspaces.** The gateway runs an **Internal Agent** (holds the Vault, never reads the web) and a **Web Agent** (web search and web-reading Routines, never sees the Vault). Both sit inside boundary 5 and share the gateway process, so this is not a hard boundary, but it removes the cheapest attack: an injected web page cannot make file tools read the notes.
-- **Git history is the undo.** Anything the agent does to the notes can be reverted from the laptop, where the same repo is opened in Obsidian.
-
-Nothing here is GitHub-specific; any git host with repo-scoped deploy keys works. A European host for the Vault is tracked in [#12](https://github.com/o1iv3r/openclaw_on_hetzner/issues/12), and a European Channel to replace Slack in [#11](https://github.com/o1iv3r/openclaw_on_hetzner/issues/11).
-
-With the Vault, the accepted gap "prompt injection cannot reach anything personal" no longer holds for the Internal Agent; the Scope ADR for the Vault must say so.
-
 ## How the gateway reaches Podman
 
 Settled by the spike in #5 (ADR 0001 addendum): the gateway runs in a rootless container built from OpenClaw's official image plus a Podman client, and starts sandboxes through the service user's Podman socket. Holding the socket equals being the service user, so the boundaries above are unchanged. Details: [walkthrough 03](../walkthroughs/03-gateway-podman.md).
