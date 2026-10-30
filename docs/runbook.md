@@ -51,8 +51,8 @@ The Token Budget is enforced by OpenAI, not by anything on the server, so it is 
 The Music Budget is the prepaid fal balance: fal has no spending limit on keys, so nothing else stops songs. Check it when you check OpenAI's.
 
 1. On [fal.ai/dashboard/billing](https://fal.ai/dashboard/billing): auto top-up is off, and the balance is what you expect. Buy credits by hand only, at most USD 5 a month.
-2. On [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys): `openclaw-music` is the only key besides any you use yourself, and its allowed models are `google/lyria-3.5` only.
-3. On [fal.ai/dashboard/usage](https://fal.ai/dashboard/usage): only `google/lyria-3.5` calls, at about USD 0.10 each.
+2. On [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys): no keys you don't recognise.
+3. On [fal.ai/dashboard/usage](https://fal.ai/dashboard/usage): the agent's calls are `google/lyria-3.5`, at about USD 0.10 each. Other models are your own use of the key; they share the balance.
 4. Record the check in the table below.
 
 ## Manual checklist
@@ -62,7 +62,7 @@ Run after every Rebuild, and after a push that touched Slack or the model. Recor
 | Check | How | Last done |
 |---|---|---|
 | OpenAI hard limit and 80 percent alert are on the project | Section above | 2026-10-25 |
-| fal auto top-up is off and the key may call only Lyria 3.5 | Section above | not yet |
+| fal auto top-up is off | Section above | not yet |
 | A Slack message from your phone gets a reply | Walkthrough 05, "Check it yourself", 1 | 2026-10-25 |
 | Thinking level and model switch take effect | Walkthrough 05, 2 to 5 | 2026-10-25 |
 | A model outside the allowlist is refused | Walkthrough 05, 6 | 2026-10-25 |

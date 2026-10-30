@@ -273,12 +273,6 @@ bearer() { printf 'Authorization: Bearer %s' "$1"; }
 hetzner_ok() { bearer "$1" | curl -fsS -H @- https://api.hetzner.cloud/v1/servers; }
 openai_ok()  { bearer "$1" | curl -fsS -H @- https://api.openai.com/v1/models; }
 fal_ok()     { printf 'Authorization: Key %s' "$1" | curl -fsS -H @- 'https://api.fal.ai/v1/models?endpoint_id=google/lyria-3.5'; }
-# HTTP status of an empty request to a fal model: 422 (missing prompt, nothing
-# generated, nothing charged) if the key may call it, 401 or 403 if not.
-fal_status() {
-  printf 'Authorization: Key %s' "$1" |
-    curl -sS -o /dev/null -w '%{http_code}' -X POST -H @- -H 'Content-Type: application/json' -d '{}' "https://fal.run/$2"
-}
 slack_call() { bearer "$1" | curl -fsS -X POST -H @- "https://slack.com/api/$2" ${3:+--data "$3"}; }
 slack_ok()   { slack_call "$@" | grep -q '"ok":true'; }
 
@@ -390,7 +384,6 @@ run_stage "$SERVER_ENV" "OpenAI: API key" openai_key OPENAI_API_KEY
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
 fal_key() {
-  local other
   say "Songs come from Google's Lyria 3.5 through fal, about USD 0.10 each."
   say "fal is prepaid and has no spending limit on keys: the credits you buy are"
   say "the Music Budget. Once they are used up, fal refuses requests until you buy more."
@@ -398,22 +391,12 @@ fal_key() {
   step "Sign up or log in, then buy USD 5 of credits (or the smallest amount fal sells)."
   step "Leave auto top-up off: without it, the balance is a hard cap."
   open_url "https://fal.ai/dashboard/keys"
-  step "Create a key named 'openclaw-music' with the 'API' preset, no expiry."
-  step "On its 'Allowed models' tab add only 'google/lyria-3.5'. Create, and copy the key."
-  note "fal shows the key only once, and the model list cannot be changed later."
+  step "Create a key named 'openclaw-music' with the 'API' preset, no expiry, and copy it."
+  note "fal shows the key only once."
   note "Labels may differ slightly."
   while :; do
     ask_checked FAL_KEY "Paste the fal key:" '^[^:[:space:]]+:[^:[:space:]]+$' "fal keys look like id:secret" secret
-    verify "fal key" fal_ok "$FAL_KEY" || continue
-    # Allowed models, checked without generating anything.
-    other=$(fal_status "$FAL_KEY" fal-ai/flux/schnell || true)
-    if [[ "$other" == 401 || "$other" == 403 ]]; then
-      printf '  %s✓%s The key may not call other models\n' "$GREEN" "$RESET"
-      break
-    fi
-    warn "The key may call other fal models (HTTP $other), not only google/lyria-3.5."
-    step "Delete it, and create a new one with 'Allowed models' set."
-    confirm "Keep it anyway?" && break
+    verify "fal key" fal_ok "$FAL_KEY" && break
   done
   write_env FAL_KEY "$FAL_KEY"
 }

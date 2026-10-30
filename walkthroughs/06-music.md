@@ -7,7 +7,7 @@ After this step you ask the agent in Slack for a song, it asks what kind of song
 | `config/openclaw.json5` | The music model, `music_generate` through the sandbox gate, `video_generate` denied, the `song` skill |
 | `config/skills/song/SKILL.md` | How the agent handles a song request: ask, write lyrics, generate once |
 | `config/slack-app-manifest.json` | Adds `files:write`, so the app can post the mp3 |
-| `scripts/wizard.sh` | New stage 6: fal credits and a key that may call only Lyria 3.5 |
+| `scripts/wizard.sh` | New stage 6: fal credits and a key |
 | `scripts/push.sh`, `scripts/server/install-gateway.sh` | Also copy the repo's skills into OpenClaw's skills folder |
 | `scripts/static-tests.sh` | Also check the music model, the new gate entry, the denials and the skill |
 | `scripts/smoke-test.sh` | Also check that `music_generate` is available, `video_generate` is not, and `song` is in the prompt |
@@ -21,10 +21,7 @@ After this step you ask the agent in Slack for a song, it asks what kind of song
 
 **The Music Budget.** fal is prepaid: you buy credits, and calls draw them down. fal has no spending limit on keys, so the balance itself is the cap: with **auto top-up off**, fal refuses calls once the credits are used up, until you buy more. You buy at most USD 5 a month, by hand. Unlike OpenAI's limit, this one does not reset by itself; an unused balance carries over.
 
-**Allowed models, a second fence.** A fal key could call hundreds of image, video and audio models, and OpenClaw knows fal as a source for images and video too. Two fences keep this key to songs:
-
-- **OpenClaw's side.** With a fal key present, OpenClaw would offer video generation (`video_generate`, part of the `coding` profile). The config denies it, as it already denied image generation.
-- **fal's side.** The key is created with *Allowed models* set to exactly one model, `google/lyria-3.5`. Anything else it asks for fails at fal, whatever OpenClaw does. The list cannot be changed after the key is created. The wizard checks it by sending an empty request to another model, which a restricted key is refused and an unrestricted one gets a "prompt missing" error for, so nothing is generated either way.
+**What the key may call.** A fal key can call hundreds of image, video and audio models, and OpenClaw knows fal as a source for images and video too. With a fal key present, OpenClaw would offer video generation (`video_generate`, part of the `coding` profile); the config denies it, as it already denied image generation. That leaves songs as the agent's only use of the key. The key itself is not limited to Lyria 3.5, so you can use it for other fal models too; those draw on the same balance, the Music Budget. fal could limit a key to chosen models (*Allowed models*, set when the key is created), but this setup does not use it. If the key leaked, the most it could cost is the balance left.
 
 **The sandbox gate.** Walkthrough 04's second gate for sandboxed sessions blocks `music_generate` by default. The tool runs in the gateway, not in the sandbox: it only sends a prompt to fal and stores the returned file. So the config adds it to `tools.sandbox.tools.alsoAllow`, next to Routines, web and memory.
 
@@ -36,14 +33,14 @@ After this step you ask the agent in Slack for a song, it asks what kind of song
 
 1. You write "Make me a song for my sister's birthday". The agent reads the `song` skill and asks: style, mood, language, voice? You answer.
 2. The agent writes the lyrics and calls `music_generate`. OpenClaw sends the prompt, lyrics included, to fal with the fal key; the agent replies that the song is on its way.
-3. fal checks the key's allowed models and the balance, and generates the track with Lyria 3.5. When it is done, fal answers with a link; the gateway downloads the mp3 (it waits up to five minutes in all).
+3. fal checks the balance and generates the track with Lyria 3.5. When it is done, fal answers with a link; the gateway downloads the mp3 (it waits up to five minutes in all).
 4. OpenClaw wakes the agent with the finished file. The agent writes a short message and the gateway uploads the mp3 to your DM with the bot token. You play or download it in Slack.
 
 ## Run it
 
 On an existing setup:
 
-1. `scripts/wizard.sh`. Stage 6 is new: it opens fal, has you buy credits with auto top-up off, and create a key whose allowed models are only `google/lyria-3.5`. For the other stages, answer "no" to redoing them.
+1. `scripts/wizard.sh`. Stage 6 is new: it opens fal, has you buy credits with auto top-up off, and create a key. For the other stages, answer "no" to redoing them.
 2. Update the Slack app: api.slack.com → *Your Apps* → OpenClaw → *App Manifest*, paste `config/slack-app-manifest.json`, save, and **reinstall the app** when Slack asks. Compare the *Bot User OAuth Token* on *OAuth & Permissions* with `SLACK_BOT_TOKEN` in `secrets/server.env`; if it changed, update it.
 3. Then:
 
@@ -62,13 +59,13 @@ None of these generate a song or spend anything.
 3. Within a few minutes an mp3 appears in the DM. It plays in Slack and has vocals singing lyrics close to what the agent wrote.
 4. On [fal.ai/dashboard/usage](https://fal.ai/dashboard/usage) the call shows up with `google/lyria-3.5` and its cost.
 
-The runbook's manual checklist records point 3, and the monthly check covers the balance, auto top-up and the key's allowed models.
+The runbook's manual checklist records point 3, and the monthly check covers the balance and auto top-up.
 
 ## When something goes wrong
 
 - **The agent says the song is on its way, but nothing arrives**: `s journalctl --user -u openclaw-gateway -n 200 | grep -iE 'music|fal'` shows the provider's error. In Slack, "what is the status of my song?" makes the agent check with `music_generate action=status`.
 - **An error mentioning the balance, credits, payment or a locked account**: the Music Budget is used up, which is the cap doing its job. [fal.ai/dashboard/billing](https://fal.ai/dashboard/billing) shows the balance; top up by hand if the month allows it.
-- **An error that the key may not use the model (HTTP 401 or 403)**: the key's allowed models do not include `google/lyria-3.5`, or the key was deleted. Create a new key with the wizard's stage 6 and push.
+- **An error that the key is invalid (HTTP 401 or 403)**: the key was deleted or mistyped. Create a new key with the wizard's stage 6 and push.
 - **An HTTP 422 error naming a field such as `lyrics` or `audio_setting`**: fal rejected a field OpenClaw's fal provider sends for its own models. Tell the agent to put the lyrics in the prompt only; if the field is `audio_setting` or `lyrics_optimizer`, which OpenClaw always sends, Lyria 3.5 cannot be used through OpenClaw's fal provider at this version.
 - **A song without your lyrics**: the agent passed them in `lyrics`, which Lyria 3.5 ignores. The song skill says to put them in the prompt; check it is in the prompt (below).
 - **A timeout after five minutes**: fal took longer than `timeoutMs` in `config/openclaw.json5`. Try again; if it keeps happening, raise it.
