@@ -13,13 +13,13 @@ The server is disposable: destroying it and recreating it from the code (a *Rebu
 
 - **Accounts:** Hetzner Cloud, OpenAI (API billing) and a free Slack workspace. The wizard walks you through each.
 - **On your laptop (Linux, macOS or WSL):** `bash`, `git`, `curl`, `ssh`, `python3`, [Terraform](https://developer.hashicorp.com/terraform/install) 1.17 or newer, `cloud-init` (for its schema check) and Podman or Docker (to run OpenClaw's config validator locally).
-- **Costs:** about EUR 7 a month for the server, plus at most EUR 10 a month in model tokens ([CONTEXT.md](CONTEXT.md)).
+- **Costs:** about EUR 7 a month for the server, plus at most EUR 10 a month in model tokens and USD 5 for songs ([CONTEXT.md](CONTEXT.md)).
 
 ## How to
 
 All commands run on your laptop, from the repo root.
 
-**Once: accounts and secrets.** Creates the Hetzner, OpenAI and Slack credentials and writes them to `secrets/` ([walkthrough 01](walkthroughs/01-accounts-and-secrets.md)).
+**Once: accounts and secrets.** Creates the Hetzner, OpenAI, fal and Slack credentials and writes them to `secrets/` ([walkthrough 01](walkthroughs/01-accounts-and-secrets.md)).
 
 ```bash
 scripts/wizard.sh

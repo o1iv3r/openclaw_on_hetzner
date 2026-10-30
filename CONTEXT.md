@@ -8,6 +8,10 @@ A single always-on personal agent (OpenClaw) hosted on one small Hetzner Cloud s
 The hard monthly cap on model-provider spend, EUR 10. When exhausted, the agent stops taking turns until the next month; it is not merely an alert.
 _Avoid_: budget (unqualified), cost limit, quota
 
+**Music Budget**:
+The cap on song generation, USD 5 a month: prepaid fal credits with auto top-up off, so fal refuses songs once they are used up, topped up by hand at most USD 5 a month. Separate from the Token Budget: songs do not draw on it, but the agent turns around a song do.
+_Avoid_: song quota, music limit
+
 **Server Cost**:
 The fixed monthly Hetzner bill for the server, about EUR 7 including VAT (CX23 plus IPv4). Separate from and not counted against the Token Budget.
 _Avoid_: hosting fee, infra budget

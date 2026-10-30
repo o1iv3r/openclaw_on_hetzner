@@ -9,6 +9,7 @@ Each note cites its primary sources. Read the matching note before touching an a
 - [OpenAI model ids and reasoning control](openai-model-ids-and-reasoning-control.md): gpt-6-luna and gpt-6.1-sol, the model allowlist, runtime pinning, thinking levels and chat commands.
 - [STACKIT model serving](stackit-model-serving.md): Qwen3.8 27B on an EU OpenAI-compatible endpoint, and why the Token Budget goes soft there.
 - [EU model providers with spend caps](eu-model-providers-with-spend-caps.md): twelve EU providers ranked by hosting, API, price and whether a spend cap really blocks requests.
+- [Music generation providers](music-generation-providers.md): OpenRouter vs fal for full songs, price, arena quality, hosting, spend caps; chosen: Lyria 3.5 on fal.
 - [OpenClaw observability](openclaw-observability.md): content-free token and activity metrics via the Prometheus plugin; why traces and log export stay off.
 
 ## External references

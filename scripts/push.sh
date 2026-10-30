@@ -2,7 +2,7 @@
 #
 # Push: installs or upgrades OpenClaw on the server, in one command. Copies the
 # server-bound secrets file, the gateway's Podman unit, the gateway and sandbox
-# image recipes, and the OpenClaw config over SSH, builds the version pinned in
+# image recipes, the OpenClaw config and its skills over SSH, builds the version pinned in
 # config/openclaw-version, and restarts the gateway. Agent memory and workspace
 # stay. Running it again with nothing changed is harmless.
 #
@@ -50,6 +50,7 @@ install -m 600 "$SERVER_ENV" "$bundle/server.env"
 printf '%s\n' "$VERSION" >"$bundle/openclaw-version"
 cp config/gateway.Containerfile config/sandbox.Containerfile config/openclaw-gateway.container config/openclaw.json5 \
   scripts/server/install-gateway.sh "$bundle/"
+cp -r config/skills "$bundle/"
 
 echo "Pushing OpenClaw $VERSION to $ADMIN@$HOST"
 # Unpack into a private temporary directory on the server, install as root,

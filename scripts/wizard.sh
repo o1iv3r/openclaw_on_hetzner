@@ -186,7 +186,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 
-TOTAL_STAGES=10
+TOTAL_STAGES=11
 
 # Sourcing would run `exit` inside your own shell and close the terminal.
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
@@ -220,7 +220,7 @@ umask 077
 
 SECRETS_DIR=secrets
 LAPTOP_ENV=$SECRETS_DIR/laptop.env   # Hetzner token, SSH key path: never leaves the laptop
-SERVER_ENV=$SECRETS_DIR/server.env   # OpenAI key, Slack tokens, gateway token: pushed to the server
+SERVER_ENV=$SECRETS_DIR/server.env   # OpenAI and fal keys, Slack tokens, gateway token: pushed to the server
 MANIFEST=config/slack-app-manifest.json
 mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"
@@ -272,6 +272,7 @@ verify() {
 bearer() { printf 'Authorization: Bearer %s' "$1"; }
 hetzner_ok() { bearer "$1" | curl -fsS -H @- https://api.hetzner.cloud/v1/servers; }
 openai_ok()  { bearer "$1" | curl -fsS -H @- https://api.openai.com/v1/models; }
+fal_ok()     { printf 'Authorization: Key %s' "$1" | curl -fsS -H @- 'https://api.fal.ai/v1/models?endpoint_id=google/lyria-3.5'; }
 slack_call() { bearer "$1" | curl -fsS -X POST -H @- "https://slack.com/api/$2" ${3:+--data "$3"}; }
 slack_ok()   { slack_call "$@" | grep -q '"ok":true'; }
 
@@ -382,6 +383,26 @@ openai_key() {
 run_stage "$SERVER_ENV" "OpenAI: API key" openai_key OPENAI_API_KEY
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
+fal_key() {
+  say "Songs come from Google's Lyria 3.5 through fal, about USD 0.10 each."
+  say "fal is prepaid and has no spending limit on keys: the credits you buy are"
+  say "the Music Budget. Once they are used up, fal refuses requests until you buy more."
+  open_url "https://fal.ai/dashboard/billing"
+  step "Sign up or log in, then buy USD 5 of credits (or the smallest amount fal sells)."
+  step "Leave auto top-up off: without it, the balance is a hard cap."
+  open_url "https://fal.ai/dashboard/keys"
+  step "Create a key named 'openclaw-music' with the 'API' preset, no expiry, and copy it."
+  note "fal shows the key only once."
+  note "Labels may differ slightly."
+  while :; do
+    ask_checked FAL_KEY "Paste the fal key:" '^[^:[:space:]]+:[^:[:space:]]+$' "fal keys look like id:secret" secret
+    verify "fal key" fal_ok "$FAL_KEY" && break
+  done
+  write_env FAL_KEY "$FAL_KEY"
+}
+run_stage "$SERVER_ENV" "fal: music key and prepaid credits" fal_key FAL_KEY
+
+# ── 7 ─────────────────────────────────────────────────────────────────────
 slack_workspace() {
   say "You talk to the agent in a free Slack workspace where you are the only member."
   open_url "https://slack.com/get-started#/createnew"
@@ -390,7 +411,7 @@ slack_workspace() {
 }
 run_stage "$SERVER_ENV" "Slack: your private workspace" slack_workspace SLACK_BOT_TOKEN SLACK_APP_TOKEN
 
-# ── 7 ─────────────────────────────────────────────────────────────────────
+# ── 8 ─────────────────────────────────────────────────────────────────────
 slack_app() {
   say "The agent joins the workspace as a Slack app in Socket Mode: the server"
   say "opens the connection to Slack, so no port has to be opened on the server."
@@ -419,7 +440,7 @@ slack_app() {
 }
 run_stage "$SERVER_ENV" "Slack: the app and its two tokens" slack_app SLACK_APP_TOKEN SLACK_BOT_TOKEN
 
-# ── 8 ─────────────────────────────────────────────────────────────────────
+# ── 9 ─────────────────────────────────────────────────────────────────────
 slack_user() {
   local name
   say "The agent answers only one Slack user: you. It needs your member ID."
@@ -439,7 +460,7 @@ slack_user() {
 }
 run_stage "$SERVER_ENV" "Slack: your member ID" slack_user SLACK_OPERATOR_USER_ID
 
-# ── 9 ─────────────────────────────────────────────────────────────────────
+# ── 10 ────────────────────────────────────────────────────────────────────
 gateway_token() {
   say "The gateway token is the password for the OpenClaw web UI, which you"
   say "reach through an SSH tunnel. Nothing to click: this wizard makes one."
@@ -450,7 +471,7 @@ gateway_token() {
 }
 run_stage "$SERVER_ENV" "Gateway token" gateway_token OPENCLAW_GATEWAY_TOKEN
 
-# ── 10 ────────────────────────────────────────────────────────────────────
+# ── 11 ────────────────────────────────────────────────────────────────────
 check_files() {
   local f ok=1 hcloud key
   chmod 600 "$LAPTOP_ENV" "$SERVER_ENV"
@@ -477,6 +498,6 @@ run_stage "$SERVER_ENV" "Check the secrets files" check_files
 WRITTEN_ENV=()   # finish would name only one file; list both instead
 finish
 note "laptop-only:  $LAPTOP_ENV  (HCLOUD_TOKEN, SSH_KEY_PATH, OpenAI limit values)"
-note "server-bound: $SERVER_ENV  (OPENAI_API_KEY, SLACK_*, OPENCLAW_GATEWAY_TOKEN)"
+note "server-bound: $SERVER_ENV  (OPENAI_API_KEY, FAL_KEY, SLACK_*, OPENCLAW_GATEWAY_TOKEN)"
 note "Re-run scripts/wizard.sh any time to change a single value."
 printf '\n'

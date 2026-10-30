@@ -41,7 +41,7 @@ Three more switches close the remaining escape hatches: `elevated` (a chat comma
 
 **Why both layers.** OpenClaw's docs warn: a policy only filters tools by name, so denying `write` is meaningless while `exec` is allowed, because `echo ... > file` does the same thing. The sandbox is what closes that gap: shell is allowed, but the shell itself cannot reach anything worth reaching.
 
-**The second gate for sandboxed sessions.** OpenClaw applies one more filter, `tools.sandbox.tools`, to every sandboxed session, and with `mode: "all"` that is every session. By default it blocks Routines, web search, web fetch and memory. The config re-opens exactly those five with `alsoAllow` and leaves the rest of that gate's default deny list in place. Those five run in the gateway, not in the sandbox: see the table below.
+**The second gate for sandboxed sessions.** OpenClaw applies one more filter, `tools.sandbox.tools`, to every sandboxed session, and with `mode: "all"` that is every session. By default it blocks Routines, web search, web fetch and memory. The config re-opens exactly those five with `alsoAllow` and leaves the rest of that gate's default deny list in place. Those five run in the gateway, not in the sandbox: see the table below. Walkthrough 06 adds a sixth, `music_generate`, which also runs in the gateway.
 
 ## What the sandbox protects against, and what it does not
 
@@ -57,6 +57,7 @@ The architecture names the attack it worries about most: a web page the agent re
 | fetch more web pages, or send the content of the conversation to a web address with `web_fetch` | **Succeeds.** `web_fetch` and `web_search` run in the gateway, not the sandbox; they are the point of the Web Agent. What can leak is what is in the conversation, which on day one is nothing personal. |
 | create a Routine that runs every minute | **Succeeds,** within limits: Routines are agent turns that use the same sandbox and policy, and every turn draws on the Token Budget, which OpenAI enforces. |
 | spend tokens | **Succeeds** up to the Token Budget (boundary 2). |
+| generate songs over and over | **Succeeds** until the prepaid fal credits, the Music Budget, are used up (walkthrough 06). |
 
 Not protected at all, by design: the gateway itself. It holds the keys, runs `web_fetch` on the host, and talks to Podman. A bug in OpenClaw that lets tool output take over the gateway is outside what a sandbox can stop; the boundaries below it (the unprivileged `openclaw` user, the firewall, the spend cap) are what limit that. Also outside the agent's reach but worth knowing: Routines of the "command" kind run shell on the gateway host without a sandbox. Only you can create them, with the gateway token (`openclaw automations add --command ...`); the agent's `automations` tool cannot.
 

@@ -46,6 +46,15 @@ The Token Budget is enforced by OpenAI, not by anything on the server, so it is 
    Expected: `['gpt-6-luna', 'gpt-6.1-sol', 'gpt-transcribe']`: `modelPolicy.allow` and `tools.media.models` in `config/openclaw.json5`. More models mean the key's or project's model restriction was widened; OpenClaw's allowlist still holds, but the second fence is gone.
 6. Record the check in the table below with the date. If anything differs, fix it in the dashboard, or re-run the wizard's OpenAI stage so `laptop.env` matches what is set.
 
+## Monthly check: fal credits and key
+
+The Music Budget is the prepaid fal balance: fal has no spending limit on keys, so nothing else stops songs. Check it when you check OpenAI's.
+
+1. On [fal.ai/dashboard/billing](https://fal.ai/dashboard/billing): auto top-up is off, and the balance is what you expect. Buy credits by hand only, at most USD 5 a month.
+2. On [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys): no keys you don't recognise.
+3. On [fal.ai/dashboard/usage](https://fal.ai/dashboard/usage): the agent's calls are `google/lyria-3.5`, at about USD 0.10 each. Other models are your own use of the key; they share the balance.
+4. Record the check in the table below.
+
 ## Manual checklist
 
 Run after every Rebuild, and after a push that touched Slack or the model. Record the date and result.
@@ -53,12 +62,14 @@ Run after every Rebuild, and after a push that touched Slack or the model. Recor
 | Check | How | Last done |
 |---|---|---|
 | OpenAI hard limit and 80 percent alert are on the project | Section above | 2026-10-25 |
+| fal auto top-up is off | Section above | not yet |
 | A Slack message from your phone gets a reply | Walkthrough 05, "Check it yourself", 1 | 2026-10-25 |
 | Thinking level and model switch take effect | Walkthrough 05, 2 to 5 | 2026-10-25 |
 | A model outside the allowlist is refused | Walkthrough 05, 6 | 2026-10-25 |
 | An image sent in Slack is described | Walkthrough 05, 7 | 2026-10-27 |
 | A voice clip sent in Slack is understood | Walkthrough 05, 8 | 2026-10-27 |
 | A second Slack user gets no reply | Walkthrough 05, 9 | 2026-10-25 |
+| A song asked for in Slack arrives as an mp3, after the agent asked about the style | Walkthrough 06, 1 to 3 | 2026-10-30 |
 | A Routine asked for in Slack runs on schedule and posts its summary | Ask for a daily correctiv.org headline summary | 2026-10-25 |
 | Routines can be listed and cancelled from Slack; a cancelled one stays quiet | Ask for the list, cancel one | 2026-10-25 |
 | A pasted recipe yields a shopping list | Paste a recipe | 2026-10-25 |

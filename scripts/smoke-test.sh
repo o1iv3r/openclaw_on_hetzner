@@ -191,10 +191,10 @@ fi
 effective=$(oc gateway call tools.effective --json --params "'{\"sessionKey\":\"agent:main:main\"}'" 2>/dev/null)
 access=$(json '" ".join(t["id"] + "=" + t["status"] for t in j["toolAccess"]["tools"])' <<<"$effective")
 for tool in browser screen terminal canvas nodes computer gateway plugins sessions_spawn sessions_send subagents \
-  sessions secrets skill_workshop image_generate ask_user; do
+  sessions secrets skill_workshop image_generate video_generate ask_user; do
   if grep -qw "$tool=excluded" <<<"$access"; then pass "tool $tool is excluded"; else fail "tool $tool is not excluded (${access:+$(grep -oE "\b$tool=\w+" <<<"$access")})"; fi
 done
-for tool in automations web_fetch exec read write; do
+for tool in automations web_fetch exec read write music_generate; do
   if grep -qw "$tool=available" <<<"$access"; then pass "tool $tool is available"; else fail "tool $tool is not available"; fi
 done
 # Keyword-only memory search: no embedding model, so nothing to pause on. An
@@ -215,10 +215,10 @@ else
   fail "Heartbeat jobs enabled: ${heartbeats:-unreadable} (expected none; agents.defaults.heartbeat.every is \"0m\")"
 fi
 visible=$(oc skills list --json 2>/dev/null | json '" ".join(sorted(s["name"] for s in j["skills"] if s["modelVisible"]))')
-if [[ "$visible" == "block-kit slack weather" ]]; then
-  pass "the prompt lists only the block-kit, slack and weather skills"
+if [[ "$visible" == "block-kit slack song weather" ]]; then
+  pass "the prompt lists only the block-kit, slack, song and weather skills"
 else
-  fail "skills in the prompt: ${visible:-unreadable} (expected block-kit slack weather)"
+  fail "skills in the prompt: ${visible:-unreadable} (expected block-kit slack song weather)"
 fi
 
 # A real tool call through the gateway, without a model: a disabled Routine
