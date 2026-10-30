@@ -69,7 +69,7 @@ Run after every Rebuild, and after a push that touched Slack or the model. Recor
 | An image sent in Slack is described | Walkthrough 05, 7 | 2026-10-27 |
 | A voice clip sent in Slack is understood | Walkthrough 05, 8 | 2026-10-27 |
 | A second Slack user gets no reply | Walkthrough 05, 9 | 2026-10-25 |
-| A song asked for in Slack arrives as an mp3, after the agent asked about the style | Walkthrough 06, 1 to 3 | not yet |
+| A song asked for in Slack arrives as an mp3, after the agent asked about the style | Walkthrough 06, 1 to 3 | 2026-10-30 |
 | A Routine asked for in Slack runs on schedule and posts its summary | Ask for a daily correctiv.org headline summary | 2026-10-25 |
 | Routines can be listed and cancelled from Slack; a cancelled one stays quiet | Ask for the list, cancel one | 2026-10-25 |
 | A pasted recipe yields a shopping list | Paste a recipe | 2026-10-25 |
