@@ -19,15 +19,16 @@ Before generating, you need:
 
 If something is missing and cannot be inferred from the request, ask for all of it in one short message, then wait. Do not call `music_generate` before the answer. If the user says "surprise me" or "you choose", decide yourself.
 
-## 2. Write the lyrics
+## 2. Write the title and lyrics
 
-Write them yourself, in the requested language, for about two to three minutes of music: two or three verses, a chorus that repeats, optionally a bridge. Mark the sections: `[Verse 1]`, `[Chorus]`, `[Verse 2]`, `[Bridge]`, `[Outro]`. Skip this step for an instrumental.
+Give the song a short title, in the language of the lyrics. Write the lyrics yourself, in the requested language, for about two to three minutes of music: two or three verses, a chorus that repeats, optionally a bridge. Mark the sections: `[Verse 1]`, `[Chorus]`, `[Verse 2]`, `[Bridge]`, `[Outro]`. For an instrumental, only the title.
 
 ## 3. Generate
 
 The model takes everything in one text, the `prompt`, up to 5000 characters. Call `music_generate` once with:
 
 - `prompt`: first one or two sentences on genre, mood, tempo, instruments, voice, language and length ("about two and a half minutes"), then the lyrics from step 2 with their section markers. For an instrumental, say "instrumental, no vocals" instead of lyrics.
+- `filename`: the title from step 2 with `.mp3`, e.g. `"Ada the Cat.mp3"`. It becomes the file's name in the chat; without it the file is called `output.mp3`.
 
 Do not pass `lyrics`, `instrumental`, `durationSeconds`, `format` or `model`: the model ignores the first four, and the configuration chooses the model. The tool returns at once and the song arrives in the chat a few minutes later as an mp3, so tell the user it is on its way. Do not call it again while a song is in progress.
 
