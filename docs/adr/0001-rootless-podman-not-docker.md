@@ -15,7 +15,7 @@ OpenClaw's documented deployment runs the gateway in a Docker container with the
 
 ## Consequences
 
-- OpenClaw does not support browser sandboxing under Podman. A future "sandboxed browser" Scope would mean installing Docker after all and revisiting this ADR.
+- OpenClaw does not support browser sandboxing under Podman, so the agent has no browser.
 - OpenClaw's Hetzner guide and Compose file assume Docker; the Compose file is translated to Podman systemd units in this repo, and troubleshooting leans on the research notes rather than upstream examples.
 - Rootless Podman maps the service user's ID into sandboxes; sandbox images that need root at start-up must be prebuilt. Expect file-ownership issues in the workspace to be the first thing to debug.
 - The service user needs systemd lingering enabled so containers survive logout; cloud-init must set this up.

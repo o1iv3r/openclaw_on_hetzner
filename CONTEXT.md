@@ -17,7 +17,7 @@ The fixed monthly Hetzner bill for the server, about EUR 7 including VAT (CX23 p
 _Avoid_: hosting fee, infra budget
 
 **Channel**:
-A messaging surface through which the operator talks to the agent. Slack is the first Channel; Signal follows once a dedicated phone number exists.
+A messaging surface through which the operator talks to the agent. Slack is the only Channel.
 _Avoid_: integration, connector, bot
 
 **Scope**:
@@ -32,10 +32,6 @@ _Avoid_: redeploy, reset
 A recurring task the agent runs on the operator's behalf, created, listed and cancelled by request over a Channel. Each run of a Routine draws on the Token Budget.
 _Avoid_: cron job, automation, schedule, heartbeat
 
-**Vault**:
-The operator's notes, a folder of Markdown files owned by the agent's workspace and mirrored to one private git repository. The first planned Scope.
-_Avoid_: notes app, knowledge base, wiki
-
 **Internal Agent** / **Web Agent**:
-Two agents in the one gateway with separate workspaces: the Internal Agent holds the Vault and never reads the web; the Web Agent runs web search and web-reading Routines and never sees the Vault.
+Two agents in the one gateway that cannot reach each other: the Internal Agent holds private data (mail, calendar, notes) and never reads the web; the Web Agent runs web search and web-reading Routines and never sees private data. The operator is the only bridge between them (ADR 0003).
 _Avoid_: main agent, research agent, bot
