@@ -190,6 +190,10 @@ fi
 
 effective=$(oc gateway call tools.effective --json --params "'{\"sessionKey\":\"agent:main:main\"}'" 2>/dev/null)
 access=$(json '" ".join(t["id"] + "=" + t["status"] for t in j["toolAccess"]["tools"])' <<<"$effective")
+if [[ -z "$access" ]]; then
+  # One line with the call's own error instead of one failure per tool.
+  fail "tools.effective unreadable: $(oc gateway call tools.effective --json --params "'{\"sessionKey\":\"agent:main:main\"}'" 2>&1 | tail -1)"
+else
 for tool in browser screen terminal canvas nodes computer gateway plugins sessions_spawn sessions_send subagents \
   sessions secrets skill_workshop image_generate video_generate ask_user; do
   if grep -qw "$tool=excluded" <<<"$access"; then pass "tool $tool is excluded"; else fail "tool $tool is not excluded (${access:+$(grep -oE "\b$tool=\w+" <<<"$access")})"; fi
@@ -197,14 +201,15 @@ done
 for tool in automations web_fetch exec read write music_generate; do
   if grep -qw "$tool=available" <<<"$access"; then pass "tool $tool is available"; else fail "tool $tool is not available"; fi
 done
-# Keyword-only memory search: no embedding model, so nothing to pause on. An
-# index left from other memory settings shows as an "Index identity" warning.
-if ! memory=$(oc memory status --agent main 2>&1); then
-  fail "memory status did not run: $(tail -1 <<<"$memory")"
-elif grep -qiE 'paused|embeddings failed|index identity' <<<"$memory"; then
-  fail "memory search is not working: $(grep -iE -m1 'paused|embeddings failed|index identity' <<<"$memory") (fix: scripts/push.sh)"
-else
+fi
+# Keyword-only memory search: no embedding model, so nothing to pause on. Asked
+# through the running gateway: since 2026.11.2 the memory CLI needs it stopped.
+memory=$(oc gateway call memory.status --json --params "'{\"agentId\":\"main\"}'" 2>/dev/null)
+got=$(json '"/".join([j["status"], j["details"]["legacy"]["provider"], j["details"]["legacy"]["custom"]["indexIdentity"]["status"]])' <<<"$memory")
+if [[ "$got" == "ready/none/valid" ]]; then
   pass "memory search runs (keywords only, no embedding model)"
+else
+  fail "memory search status/provider/index = ${got:-unreadable} (expected ready/none/valid; fix: scripts/push.sh)"
 fi
 # OpenClaw keeps the Heartbeat's job when it is turned off, but disabled.
 heartbeats=$(oc automations list --all --json 2>/dev/null |

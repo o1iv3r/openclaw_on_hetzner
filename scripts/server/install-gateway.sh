@@ -151,6 +151,17 @@ else
     -e OPENCLAW_CONFIG_READONLY=1 -e CONTAINER_HOST=unix:///run/podman/podman.sock \
     -v "$STATE:$STATE" -v "/run/user/$UID_N/podman/podman.sock:/run/podman/podman.sock" \
     "$IMAGE" openclaw sandbox recreate --all --force
+  # An index built under other memory settings (an embedding provider before
+  # memory.search.provider was "none", or an older index format) pauses memory
+  # search until it is rebuilt. --index rebuilds only then; with provider "none"
+  # the rebuild is keywords only and calls no embedding provider. Since
+  # 2026.11.2 it needs the gateway stopped, so it runs here, offline; settings
+  # and versions only change together with a restart.
+  step "memory index matches the config"
+  as_svc podman run --rm --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 --network none \
+    --env-file "$CONF_DIR/server.env" -e HOME=/home/node -e OPENCLAW_STATE_DIR="$STATE" \
+    -e OPENCLAW_CONFIG_READONLY=1 -v "$STATE:$STATE" \
+    "$IMAGE" openclaw memory status --index --agent main >/dev/null
   as_svc systemctl --user start "$UNIT"
 fi
 
@@ -165,13 +176,6 @@ if ! curl -fsS -o /dev/null http://127.0.0.1:18789/healthz; then
   exit 1
 fi
 echo "healthy: $(as_svc podman exec openclaw-gateway openclaw --version)"
-
-step "memory index matches the config"
-# An index built under other memory settings (an embedding provider before
-# memory.search.provider was "none", or an older index format) pauses memory
-# search until it is rebuilt. --index rebuilds only then; with provider "none"
-# the rebuild is keywords only and calls no embedding provider.
-as_svc podman exec openclaw-gateway openclaw memory status --index --agent main >/dev/null
 
 step "remove images of other versions"
 old_images=$(as_svc podman images --format '{{.Repository}}:{{.Tag}}' |

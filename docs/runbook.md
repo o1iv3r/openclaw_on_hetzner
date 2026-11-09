@@ -26,7 +26,33 @@ These are estimates: OpenClaw multiplies tokens by its price table. They miss ca
 
 ## Memory search paused
 
-If the agent says memory search is unavailable because its index does not match the configured model, the index was built under other memory settings (before the config chose keyword-only search, or by an older OpenClaw). `scripts/push.sh` rebuilds it; without a push, `s podman exec openclaw-gateway openclaw memory status --index --agent main` does the same. With `memory.search.provider: "none"` the rebuild indexes keywords only and costs nothing. The smoke test fails while the mismatch remains.
+If the agent says memory search is unavailable because its index does not match the configured model, the index was built under other memory settings (before the config chose keyword-only search, or by an older OpenClaw). `scripts/push.sh` rebuilds it whenever it restarts the gateway. By hand, the gateway has to be stopped first (since 2026.11.2 the memory CLI needs the state to itself): `s systemctl --user stop openclaw-gateway`, then the same `podman run ... openclaw memory status --index --agent main` that `scripts/server/install-gateway.sh` runs, then `s systemctl --user start openclaw-gateway`. With `memory.search.provider: "none"` the rebuild indexes keywords only and costs nothing. The smoke test fails while the mismatch remains.
+
+## Known vulnerabilities: the CVE scan
+
+Every morning at about 05:23 UTC a GitHub workflow scans the gateway and sandbox images pinned on `main` for known vulnerabilities (CVEs) rated HIGH or CRITICAL that already have a fix. How it works: [walkthrough 07](../walkthroughs/07-cve-scan.md). What reaches you:
+
+| You get | It means | What to do |
+|---|---|---|
+| An issue labelled `cve-scan`, *Known vulnerabilities in OpenClaw &lt;version&gt;* | The pinned version has findings. The issue's *What to do* says which of the three cases below applies; it is edited daily and gets a comment only when the findings change | Read *What to do* |
+| … and a pull request *Bump OpenClaw to &lt;version&gt; (fixes N known vulnerabilities)* | A newer release fixes N of them; the bump is made and the static tests ran on it | Ship it, below |
+| … saying the latest release fixes none, or there is nothing newer | The fixes wait on OpenClaw | Nothing; the issue stays open and updates itself |
+| … saying the bump script stopped | OpenClaw changed its sandbox recipe | Run `scripts/bump-openclaw.sh` locally, or hand the issue to Claude Code |
+| The issue closes itself | The pinned version is clean | Make sure the server runs it (`scripts/push.sh`) |
+| A Dependabot pull request for the workflows' actions | A pinned GitHub Action has a release at least a week old | Merge once the static tests pass |
+
+**Shipping a bump pull request.** Read the release notes linked in it first, then from the laptop:
+
+```bash
+git fetch && git switch bot/openclaw-<version>
+scripts/push.sh && scripts/smoke-test.sh     # then merge the pull request
+```
+
+**An upgrade is one-way.** The first command of a new OpenClaw version that touches the server's state may migrate its databases to a schema the old version cannot open. There is no automatic backup yet ([#38](https://github.com/o1iv3r/openclaw_on_hetzner/issues/38)), so a push that fails half-way cannot be undone by pushing the old version again: that version refuses to start. On 2026-11-09 the move from 2026.10.6 to 2026.11.2 failed this way, and the way out was a Rebuild, which loses memory, workspace and Routines. Until #38 is done: push bumps when you have time to fix forward or rebuild, and never push an older pin over a newer one.
+
+**On demand.** `gh workflow run cve-scan.yml` runs the daily routine now; `scripts/cve-scan.sh` scans the current pins on the laptop (needs Podman, about two minutes).
+
+**Not covered.** The scan sees `main`, not the server: a merged bump protects nothing until it is pushed. The host's own packages are not scanned; unattended upgrades install Debian's security fixes daily. Debian packages inside the images are as old as the last bump until [#37](https://github.com/o1iv3r/openclaw_on_hetzner/issues/37) lets a push rebuild them.
 
 ## Monthly check: OpenAI hard limit and 80 percent alert
 
