@@ -57,6 +57,8 @@ scripts/smoke-test.sh
 
 Merge the pull request once the smoke test passes.
 
+**Known vulnerabilities.** A daily scan opens an issue labelled `cve-scan` when the pinned images have fixable HIGH or CRITICAL CVEs, and a `bot/openclaw-<version>` branch with the bump when a newer release fixes some. Ship it as above, starting with `git switch bot/openclaw-<version>`. `scripts/cve-scan.sh` runs the same scan locally ([walkthrough 07](walkthroughs/07-cve-scan.md)).
+
 **Changing the repo.** `main` takes changes only through a pull request, and only once the static tests pass on GitHub ([`.github/rulesets/protect-main.json`](.github/rulesets/protect-main.json)). Pushes to other branches run nothing; the tests start when the pull request is opened and rerun on each push to it.
 
 **Open the web UI.** `scripts/tunnel.sh`, leave it running, open http://localhost:18789/ ([walkthrough 03](walkthroughs/03-gateway-podman.md)).

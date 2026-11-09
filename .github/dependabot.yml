@@ -1,0 +1,18 @@
+# Keeps the actions pinned in .github/workflows current: Dependabot opens a pull
+# request when a pinned action has a new release, with the new commit SHA and
+# its version in the comment, as the workflows pin them. Its pull requests run
+# the static tests like any other. OpenClaw itself is bumped by the CVE scan
+# (.github/workflows/cve-scan.yml), not here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # A new release only after it has been out a week: hijacked action tags
+    # tend to be found and pulled within days.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

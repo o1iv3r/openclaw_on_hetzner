@@ -193,10 +193,10 @@ grep -qE '^FROM docker\.io/library/debian:bookworm-slim@sha256:[0-9a-f]{64}$' co
 echo "ok"
 
 step "shell scripts parse"
-for f in scripts/*.sh scripts/server/*.sh; do bash -n "$f"; done
+for f in scripts/*.sh scripts/server/*.sh .github/scripts/*.sh; do bash -n "$f"; done
 if command -v shellcheck >/dev/null; then
   # Warnings and errors; its "info" notes flag deliberate quoting in this repo.
-  shellcheck -x -S warning scripts/*.sh scripts/server/*.sh
+  shellcheck -x -S warning scripts/*.sh scripts/server/*.sh .github/scripts/*.sh
 else
   echo "(shellcheck not installed; syntax check only)"
 fi
