@@ -12,6 +12,9 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # The CVE scan starts this on its bump branches: pushes made with a
+  # workflow's own token trigger nothing, a dispatch does.
+  workflow_dispatch:
 
 permissions:
   contents: read

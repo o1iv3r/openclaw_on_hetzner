@@ -3,18 +3,22 @@
 # Moves the pinned OpenClaw version to the latest stable release, then runs the
 # static tests. Commit the change, then run scripts/push.sh to upgrade the server.
 #
-#   scripts/bump-openclaw.sh
+#   scripts/bump-openclaw.sh [--no-tests]
 #
 # "Latest stable" is npm's `latest` tag for the openclaw package, the same
 # release OpenClaw's stable update channel installs. The script also checks
 # that the matching container image exists before writing anything, and moves
 # the sandbox image's pinned Debian base to the one that release uses.
+# --no-tests skips the static tests; the CVE workflow uses it and has the pull
+# request run them instead.
 
 set -euo pipefail
 
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$ROOT"
 PIN=config/openclaw-version
+run_tests=true
+[[ "${1:-}" == --no-tests ]] && run_tests=false
 
 latest=$(curl -fsS https://registry.npmjs.org/openclaw |
   python3 -c 'import json, sys; print(json.load(sys.stdin)["dist-tags"]["latest"])')
@@ -54,4 +58,4 @@ else
   echo "release notes: https://github.com/openclaw/openclaw/releases/tag/v$latest"
 fi
 
-scripts/static-tests.sh
+! $run_tests || scripts/static-tests.sh
