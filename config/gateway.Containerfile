@@ -10,7 +10,10 @@ ARG OPENCLAW_DIGEST
 FROM ghcr.io/openclaw/openclaw:${OPENCLAW_VERSION}@${OPENCLAW_DIGEST}
 
 USER root
+# Debian's published security fixes first: the base is only as new as the
+# OpenClaw release, and scripts/push.sh --rebuild picks up newer ones.
 RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends podman \
  && rm -rf /var/lib/apt/lists/*
 USER node

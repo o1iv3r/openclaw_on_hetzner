@@ -198,6 +198,12 @@ step "sandbox image is pinned"
 grep -qE '^FROM docker\.io/library/debian:bookworm-slim@sha256:[0-9a-f]{64}$' config/sandbox.Containerfile
 echo "ok"
 
+step "both images take Debian's security fixes at build"
+for f in config/gateway.Containerfile config/sandbox.Containerfile; do
+  grep -qE 'apt-get upgrade -y' "$f" || { echo "$f does not run apt-get upgrade" >&2; exit 1; }
+done
+echo "ok"
+
 step "shell scripts parse"
 for f in scripts/*.sh scripts/server/*.sh .github/scripts/*.sh; do bash -n "$f"; done
 if command -v shellcheck >/dev/null; then
