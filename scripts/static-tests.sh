@@ -58,10 +58,16 @@ if [[ ! "$version" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 echo "$version"
+digest=$(tr -d '[:space:]' <config/openclaw-image-digest)
+if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "config/openclaw-image-digest must be a sha256 digest, not '$digest'; run scripts/bump-openclaw.sh" >&2
+  exit 1
+fi
+echo "$digest"
 
 step "gateway unit and image use the pinned version"
 grep -q '^Image=localhost/openclaw-gateway:{{OPENCLAW_VERSION}}$' config/openclaw-gateway.container
-grep -q '^FROM ghcr.io/openclaw/openclaw:${OPENCLAW_VERSION}$' config/gateway.Containerfile
+grep -q '^FROM ghcr.io/openclaw/openclaw:${OPENCLAW_VERSION}@${OPENCLAW_DIGEST}$' config/gateway.Containerfile
 if grep -qiE '(:latest|docker\.sock)' config/openclaw-gateway.container config/gateway.Containerfile; then
   echo "no moving tags and no Docker socket in the gateway unit or image" >&2
   exit 1
@@ -91,7 +97,7 @@ for attempt in 1 2 3 4 5; do
     -e HOME=/home/node \
     -e OPENCLAW_STATE_DIR=/v/state -e OPENCLAW_CONFIG_PATH=/v/openclaw.json -e OPENCLAW_CONFIG_READONLY=1 \
     -v "$work/state:/v/state" -v "$work/openclaw.json:/v/openclaw.json:ro" \
-    "ghcr.io/openclaw/openclaw:$version" openclaw config validate 2>&1); then
+    "ghcr.io/openclaw/openclaw:$version@$digest" openclaw config validate 2>&1); then
     echo "$out"
     break
   fi

@@ -8,6 +8,8 @@
 #
 #   scripts/push.sh            # address from `terraform output`
 #   scripts/push.sh 203.0.113.7
+#   scripts/push.sh --rebuild  # also rebuild both images from scratch, so the
+#                              # Debian packages inside them get today's fixes
 #
 # Refuses to run if the file it would push contains the Hetzner token.
 
@@ -15,6 +17,8 @@ set -euo pipefail
 
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$ROOT"
+REBUILD=no
+if [[ "${1:-}" == --rebuild ]]; then REBUILD=yes; shift; fi
 SERVER_ENV=secrets/server.env
 LAPTOP_ENV=secrets/laptop.env
 
@@ -37,17 +41,26 @@ grep -qE '^OPENCLAW_GATEWAY_TOKEN=.{24,}' "$SERVER_ENV" || die "$SERVER_ENV has 
 
 VERSION=$(tr -d '[:space:]' <config/openclaw-version)
 [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]] || die "config/openclaw-version must be an exact stable release like 2026.10.6, not '$VERSION'"
+DIGEST=$(tr -d '[:space:]' <config/openclaw-image-digest)
+[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || die "config/openclaw-image-digest must be a sha256 digest; run scripts/bump-openclaw.sh"
 
 HOST=${1:-$(terraform -chdir=terraform output -raw ipv4_address)}
 ADMIN=$(terraform -chdir=terraform output -raw admin_user 2>/dev/null || echo admin)
 SVC=$(terraform -chdir=terraform output -raw service_user 2>/dev/null || echo openclaw)
 [[ "$KEY" == /* ]] || KEY="$ROOT/$KEY"
+# This key is root on the server (the admin user has passwordless sudo), so
+# warn while it opens without a passphrase. A hardware-token key (sk-...)
+# needs its token anyway, so it is not warned about.
+if ! grep -q '^sk-' "$KEY.pub" 2>/dev/null && ssh-keygen -y -P '' -f "$KEY" >/dev/null 2>&1; then
+  printf '⚠ %s has no passphrase; anyone who copies it is root on the server. Add one: ssh-keygen -p -f %s\n' "$KEY" "$KEY" >&2
+fi
 
 # Bundle exactly these files; nothing else in secrets/ is read.
 bundle=$(mktemp -d)
 trap 'rm -rf "$bundle"' EXIT
 install -m 600 "$SERVER_ENV" "$bundle/server.env"
 printf '%s\n' "$VERSION" >"$bundle/openclaw-version"
+printf '%s\n' "$DIGEST" >"$bundle/openclaw-image-digest"
 cp config/gateway.Containerfile config/sandbox.Containerfile config/openclaw-gateway.container config/openclaw.json5 \
   scripts/server/install-gateway.sh "$bundle/"
 cp -r config/skills "$bundle/"
@@ -57,6 +70,6 @@ echo "Pushing OpenClaw $VERSION to $ADMIN@$HOST"
 # and delete the copy whatever happens.
 tar -C "$bundle" -cf - . |
   ssh -i "$KEY" -o IdentitiesOnly=yes "$ADMIN@$HOST" \
-    "set -e; d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo bash \"\$d/install-gateway.sh\" \"\$d\" $SVC"
+    "set -e; d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo bash \"\$d/install-gateway.sh\" \"\$d\" $SVC $REBUILD"
 
 echo "✓ pushed. Web UI: scripts/tunnel.sh, then http://localhost:18789/"
