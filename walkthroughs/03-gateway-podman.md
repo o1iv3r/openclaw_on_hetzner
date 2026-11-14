@@ -64,17 +64,19 @@ In the browser, paste `OPENCLAW_GATEWAY_TOKEN` from `secrets/server.env` when th
 
 What the push does, in order: refuses to continue if `secrets/server.env` contains the Hetzner token (or any `HCLOUD_` variable); copies exactly five files and the server script over SSH into a private temporary folder; on the server, creates `openclaw`'s folders (owner-only), switches on its Podman socket, builds the gateway image if this version is not built yet, checks `openclaw.json5` with the pinned OpenClaw's own `openclaw config validate`, and only then moves it and `server.env` (`chmod 600`) into place, installs the unit with the version filled in, and restarts the gateway only if something changed. It waits until the gateway answers, then deletes images of other versions. The temporary copy is removed even if a step fails.
 
+When the push changes the OpenClaw version, the restart has a fixed order, because the first command of a new version may migrate the state so the old version can no longer open it. Before anything stops, a pin older than the running version is refused. Then the gateway stops; the *old* version writes a backup of its own state with `openclaw backup create`, checks it with `openclaw backup verify`, and the push keeps the Slack plugin and the old config next to it in `~/.openclaw-backups/` (owner-only, last 3). Only then does the new version touch the state: it updates the Slack plugin, runs `openclaw doctor --fix --non-interactive` for its migrations, and starts. From the stop until the gateway answers, any failure triggers the rollback: the state as it failed is kept aside, the backup is restored, the old config and unit go back, and the old version starts. The old images are deleted only after the new gateway answers, so the old version is always there to go back to.
+
 ## Upgrade, reconfigure, or Rebuild?
 
 | You want to | Do | Memory and workspace |
 |---|---|---|
 | Move to the latest OpenClaw | `scripts/bump-openclaw.sh`, commit, `scripts/push.sh` | kept |
-| Go back to the previous version | `git revert` the bump commit, `scripts/push.sh` | kept (see below) |
+| Go back to the previous version | `git revert` the bump commit, `scripts/push.sh --allow-downgrade` | as of the backup before the upgrade |
 | Change OpenClaw's settings | edit `config/openclaw.json5`, commit, `scripts/push.sh` | kept |
 | Change a key or token | re-run `scripts/wizard.sh`, `scripts/push.sh` | kept |
 | Change the OS: packages, users, SSH (cloud-init) | edit the template, then Rebuild: `destroy`, `apply`, `push` | lost |
 
-`bump-openclaw.sh` asks npm for OpenClaw's current stable release (the `latest` tag), checks that the matching image exists, writes it into `config/openclaw-version`, and runs the static tests. The pin is always an exact version, never a moving tag like `latest`: the version you tested is the version that runs, and each upgrade is one commit you can revert. Read the release notes it links before pushing; OpenClaw ships several stable releases a month, and some change config meaning. On the first start of a new version the gateway repairs its own state; going *back* to an older version after that may need the state from before (a Rebuild is the blunt fallback).
+`bump-openclaw.sh` asks npm for OpenClaw's current stable release (the `latest` tag), checks that the matching image exists, writes it into `config/openclaw-version`, and runs the static tests. The pin is always an exact version, never a moving tag like `latest`: the version you tested is the version that runs, and each upgrade is one commit you can revert. Read the release notes it links before pushing; OpenClaw ships several stable releases a month, and some change config meaning. A new version migrates the state, so going *back* means going back to the state from before: `--allow-downgrade` restores the backup the push made before the upgrade, and whatever the agent remembered or wrote since is set aside in `~/.openclaw.newer-<time>`, not merged.
 
 The config is read-only on the server (`OPENCLAW_CONFIG_READONLY=1`): the web UI and `openclaw config set` cannot change it, so the repo stays the one place where settings live.
 

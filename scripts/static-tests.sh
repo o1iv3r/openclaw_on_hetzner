@@ -192,6 +192,33 @@ step "sandbox image is pinned"
 grep -qE '^FROM docker\.io/library/debian:bookworm-slim@sha256:[0-9a-f]{64}$' config/sandbox.Containerfile
 echo "ok"
 
+step "push is upgrade-safe (#38)"
+# What can be checked without a server; the rollback itself was tested
+# against the real OpenClaw CLIs (see the pull request for #38).
+g=scripts/server/install-gateway.sh
+line() { grep -nF -- "$1" "$g" | head -1 | cut -d: -f1; }
+for want in 'trap on_exit EXIT' 'backup create --output' 'backup verify' 'plugins.tar.gz' 'plugins update' \
+  'restore_state "$BACKUP_DIR" "$OLD"' 'is_newer "$OLD" "$VERSION"' 'KEEP_BACKUPS=3'; do
+  [[ -n "$(line "$want")" ]] || { echo "$g lost: $want" >&2; exit 1; }
+done
+# Order: refuse a downgrade before the stop; back up after the stop and
+# before the new version's first command on the state; forget the rollback
+# only once the gateway answers; remove old images only after that.
+order=(
+  'is_newer "$OLD" "$VERSION"' 'trap on_exit EXIT' 'STOPPED=yes'
+  'backup create --output' 'backup verify' 'BACKUP_DIR=$NEW_BACKUP' 'plugin_cmd=(plugins update'
+  'doctor --fix' 'sandbox recreate' 'memory status --index' 'if ! wait_healthy' 'STOPPED=no # answered'
+  'remove images of other versions'
+)
+prev=0
+for want in "${order[@]}"; do
+  n=$(line "$want")
+  ((n > prev)) || { echo "$g: '$want' (line ${n:-missing}) must come after line $prev" >&2; exit 1; }
+  prev=$n
+done
+grep -q 'install -d -o "$SVC" -g "$SVC" -m 700 "$BACKUPS"' "$g" || { echo "backups must be owner-only" >&2; exit 1; }
+echo "ok"
+
 step "shell scripts parse"
 for f in scripts/*.sh scripts/server/*.sh .github/scripts/*.sh; do bash -n "$f"; done
 if command -v shellcheck >/dev/null; then
