@@ -48,7 +48,7 @@ git fetch && git switch bot/openclaw-<version>
 scripts/push.sh && scripts/smoke-test.sh     # then merge the pull request
 ```
 
-**An upgrade is one-way.** The first command of a new OpenClaw version that touches the server's state may migrate its databases to a schema the old version cannot open. There is no automatic backup yet ([#38](https://github.com/o1iv3r/openclaw_on_hetzner/issues/38)), so a push that fails half-way cannot be undone by pushing the old version again: that version refuses to start. On 2026-11-09 the move from 2026.10.6 to 2026.11.2 failed this way, and the way out was a Rebuild, which loses memory, workspace and Routines. Until #38 is done: push bumps when you have time to fix forward or rebuild, and never push an older pin over a newer one.
+**An upgrade is one-way for the state, so the push backs up first.** The first command of a new OpenClaw version that touches the server's state may migrate its databases to a schema the old version cannot open. On 2026-11-09 the move from 2026.10.6 to 2026.11.2 failed half-way like this, with no backup, and the way out was a Rebuild, which lost memory, workspace and Routines. Since [#38](https://github.com/o1iv3r/openclaw_on_hetzner/issues/38) a version-changing push has the old version back up its state before the new one opens it, and puts the old version back if anything fails (README, *Update OpenClaw*). Pushing an older pin over a newer one is refused; see *Restore a backup by hand* below.
 
 **On demand.** `gh workflow run cve-scan.yml` runs the daily routine now; `scripts/cve-scan.sh` scans the current pins on the laptop (needs Podman, about two minutes).
 
@@ -70,6 +70,33 @@ sudo nft -c -f /etc/nftables.conf && sudo systemctl enable --now nftables
 ```
 
 To allow SSH only from your own addresses, put `ssh_source_ips = ["<your IPv4>/32", "<your IPv6 prefix>/64"]` in `terraform/terraform.tfvars` (git ignores it) and run `terraform apply`: only the firewall changes, the server stays. If your address changes, the Hetzner web console still gets you in.
+
+## Restore a backup by hand
+
+`scripts/push.sh` restores on its own when a version change fails, and `scripts/push.sh --allow-downgrade` goes back to the newest backup of the pinned (older) version. By hand, for when that is not enough:
+
+Each backup is a folder `~openclaw/.openclaw-backups/<UTC time>-<version>`, named after the version that wrote the state, holding OpenClaw's archive (`*-openclaw-backup.tar.gz`), the Slack plugin it ran with (`plugins.tar.gz`, which OpenClaw's archive leaves out) and the config, secrets and unit of that day (`previous/`). Only the last 3 are kept. A failed push also leaves the state as it failed in `~openclaw/.openclaw.failed-<time>` (and a downgrade the newer state in `.openclaw.newer-<time>`); these are not cleaned up, delete them once you no longer need them.
+
+Logged in as the admin user (walkthrough 03, *Looking around on the server*), with `s` as defined there and `B` the backup folder, `V` its version:
+
+```bash
+A=$(sudo sh -c "ls $B/*-openclaw-backup.tar.gz")    # admin cannot list openclaw's folders itself
+s systemctl --user stop openclaw-gateway
+sudo mv ~openclaw/.openclaw ~openclaw/.openclaw.replaced-$(date -u +%Y%m%dT%H%M%SZ)
+t=$(s mktemp -d -p ~openclaw/.cache)
+s podman run --rm --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 --network none \
+  -e HOME=/home/node -e OPENCLAW_STATE_DIR=$t/scratch -v $t:$t -v $B:$B:ro \
+  localhost/openclaw-gateway:$V openclaw backup restore $A --target $t/out
+sudo sh -c "mv $t/out/*/payload/posix/home/openclaw/.openclaw ~openclaw/.openclaw && rm -rf $t"
+s tar -C ~openclaw/.openclaw -xzf $B/plugins.tar.gz
+sudo install -o openclaw -g openclaw -m 600 $B/previous/openclaw.json ~openclaw/.openclaw/openclaw.json
+sudo install -o openclaw -g openclaw -m 600 $B/previous/server.env ~openclaw/.config/openclaw/server.env
+sudo install -o openclaw -g openclaw -m 644 $B/previous/openclaw-gateway.container ~openclaw/.config/containers/systemd/
+echo $V | sudo tee ~openclaw/.config/openclaw/deployed-version
+s systemctl --user daemon-reload && s systemctl --user start openclaw-gateway
+```
+
+The image `localhost/openclaw-gateway:$V` must exist; if a later push removed it, push the pin `V` with `--allow-downgrade` instead, which builds it. Then pin `V` in `config/openclaw-version` so the next push does not upgrade again, and run `scripts/smoke-test.sh`.
 
 ## Monthly check: OpenAI hard limit and 80 percent alert
 
