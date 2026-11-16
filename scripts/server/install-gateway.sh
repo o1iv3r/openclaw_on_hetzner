@@ -4,9 +4,13 @@
 # (re)starts the gateway. Runs on the server as root (sudo), from the temporary
 # directory the push unpacked into; everything it starts runs as the service user.
 #
-#   sudo bash install-gateway.sh <dir> <service-user>
+#   sudo bash install-gateway.sh <dir> <service-user> [yes|no]
 #
-# <dir> holds server.env, openclaw-version, gateway.Containerfile,
+# The third argument, "yes", rebuilds both images from scratch even when they
+# exist (scripts/push.sh --rebuild), so the Debian packages inside them are
+# today's, and restarts the gateway onto them.
+#
+# <dir> holds server.env, openclaw-version, openclaw-image-digest, gateway.Containerfile,
 # sandbox.Containerfile, openclaw-gateway.container, openclaw.json5 and skills/. Running it twice with the same
 # files changes nothing and does not restart the gateway.
 
@@ -14,7 +18,9 @@ set -euo pipefail
 
 SRC=$1
 SVC=$2
+REBUILD=${3:-no}
 VERSION=$(<"$SRC/openclaw-version")
+DIGEST=$(<"$SRC/openclaw-image-digest")
 HOME_DIR=$(getent passwd "$SVC" | cut -d: -f6)
 UID_N=$(id -u "$SVC")
 IMAGE=localhost/openclaw-gateway:$VERSION
@@ -35,12 +41,14 @@ as_svc() { (cd / && sudo -u "$SVC" XDG_RUNTIME_DIR="/run/user/$UID_N" "$@"); }
 put() { install -o "$SVC" -g "$SVC" -m "$3" "$1" "$2"; }
 
 [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]] || { echo "not an exact version: $VERSION" >&2; exit 1; }
+[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a sha256 digest: $DIGEST" >&2; exit 1; }
 
-# Everything the gateway reads, and a fingerprint of it before. On a first
-# push none of it exists yet.
+# Everything the gateway reads, the images it runs, and a fingerprint of it
+# before. On a first push none of it exists yet.
 fingerprint() {
   { cat "$CONF_DIR/server.env" "$STATE/openclaw.json" "$QUADLET_DIR/openclaw-gateway.container" \
-    "$STATE"/skills/*/SKILL.md 2>/dev/null || true; } | sha256sum
+    "$STATE"/skills/*/SKILL.md 2>/dev/null || true
+    as_svc podman image inspect --format '{{.Id}}' "$IMAGE" "$SANDBOX_IMAGE" 2>/dev/null || true; } | sha256sum
 }
 before=$(fingerprint)
 
@@ -52,21 +60,22 @@ step "Podman socket for the gateway"
 as_svc systemctl --user enable --now podman.socket >/dev/null 2>&1
 
 step "gateway image $IMAGE"
-if as_svc podman image exists "$IMAGE"; then
+if [[ "$REBUILD" != yes ]] && as_svc podman image exists "$IMAGE"; then
   echo "already built"
 else
   put "$SRC/gateway.Containerfile" "$CONF_DIR/gateway.Containerfile" 644
-  as_svc podman build --quiet --format docker --build-arg "OPENCLAW_VERSION=$VERSION" \
+  as_svc podman build --quiet --no-cache --format docker \
+    --build-arg "OPENCLAW_VERSION=$VERSION" --build-arg "OPENCLAW_DIGEST=$DIGEST" \
     -t "$IMAGE" -f "$CONF_DIR/gateway.Containerfile" "$CONF_DIR"
 fi
 
 step "sandbox image $SANDBOX_IMAGE"
 # Prebuilt here, so a sandbox never needs network or root to start.
-if as_svc podman image exists "$SANDBOX_IMAGE"; then
+if [[ "$REBUILD" != yes ]] && as_svc podman image exists "$SANDBOX_IMAGE"; then
   echo "already built"
 else
   put "$SRC/sandbox.Containerfile" "$CONF_DIR/sandbox.Containerfile" 644
-  as_svc podman build --quiet --format docker \
+  as_svc podman build --quiet --no-cache --format docker \
     -t "$SANDBOX_IMAGE" -f "$CONF_DIR/sandbox.Containerfile" "$CONF_DIR"
 fi
 
