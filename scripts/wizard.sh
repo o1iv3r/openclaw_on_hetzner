@@ -333,6 +333,13 @@ ssh_key() {
     warn "No public key at $SSH_KEY_PATH.pub. Recreate it with: ssh-keygen -y -f $SSH_KEY_PATH > $SSH_KEY_PATH.pub"
     exit 1
   fi
+  # The admin user has passwordless sudo, so this file alone is root on the
+  # server. A hardware-token key (sk-...) needs its token instead.
+  if ! grep -q '^sk-' "$SSH_KEY_PATH.pub" && ssh-keygen -y -P '' -f "$SSH_KEY_PATH" >/dev/null 2>&1; then
+    warn "$SSH_KEY_PATH has no passphrase: anyone who copies it is root on the server."
+    warn "Add one, then run the wizard again: ssh-keygen -p -f $SSH_KEY_PATH"
+    exit 1
+  fi
   chmod 600 "$SSH_KEY_PATH"
   write_env SSH_KEY_PATH "$SSH_KEY_PATH"
 }

@@ -98,7 +98,7 @@ else
 fi
 
 effective=$(as_admin 'sudo sshd -T' 2>/dev/null)
-for want in "permitrootlogin no" "passwordauthentication no" "kbdinteractiveauthentication no"; do
+for want in "permitrootlogin no" "passwordauthentication no" "kbdinteractiveauthentication no" "allowusers $ADMIN"; do
   if grep -qx "$want" <<<"$effective"; then pass "sshd: $want"; else fail "sshd is not set to: $want"; fi
 done
 
@@ -107,6 +107,18 @@ if as_admin 'systemctl is-enabled --quiet unattended-upgrades && apt-config dump
   pass "unattended security upgrades enabled"
 else
   fail "unattended-upgrades is not enabled"
+fi
+if as_admin 'apt-config dump | grep -q "Unattended-Upgrade::Automatic-Reboot \"true\""'; then
+  pass "reboots at night when an upgrade needs one"
+else
+  fail "Unattended-Upgrade::Automatic-Reboot is not on; kernel fixes wait for a manual reboot"
+fi
+
+echo "▸ host firewall"
+if as_admin 'systemctl is-active --quiet nftables && sudo nft list chain inet filter input | grep -q "policy drop"'; then
+  pass "nftables drops inbound by default"
+else
+  fail "nftables is not active with a default-drop input chain"
 fi
 
 echo "▸ runtime: rootless Podman, no Docker"

@@ -34,6 +34,8 @@ packages:
   - uidmap
   - passt
   - dbus-user-session
+  # The host's own firewall, behind Hetzner's (see /etc/nftables.conf below).
+  - nftables
 
 write_files:
   # sshd takes the first value it reads, and drop-ins are read in name order,
@@ -44,15 +46,47 @@ write_files:
       PermitRootLogin no
       PasswordAuthentication no
       KbdInteractiveAuthentication no
+      AllowUsers ${admin_user}
   # Debian's default policy installs security updates only.
   - path: /etc/apt/apt.conf.d/20auto-upgrades
     permissions: "0644"
     content: |
       APT::Periodic::Update-Package-Lists "1";
       APT::Periodic::Unattended-Upgrade "1";
+  # A kernel or libc fix only takes effect after a reboot. Reboot at night
+  # when an upgrade asks for one; lingering brings the gateway back up.
+  - path: /etc/apt/apt.conf.d/52unattended-upgrades-reboot
+    permissions: "0644"
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+  # Second layer behind the Hetzner firewall: inbound is SSH, replies and
+  # ICMP only, so a port something opens by mistake stays closed even if the
+  # cloud firewall is changed. Outbound stays open (Slack, OpenAI, apt).
+  # Rootless Podman uses no forwarding, so nothing passes through.
+  - path: /etc/nftables.conf
+    permissions: "0644"
+    content: |
+      #!/usr/sbin/nft -f
+      flush ruleset
+      table inet filter {
+        chain input {
+          type filter hook input priority filter; policy drop;
+          iif "lo" accept
+          ct state established,related accept
+          ct state invalid drop
+          meta l4proto { icmp, ipv6-icmp } accept
+          udp dport { 68, 546 } accept
+          tcp dport 22 accept
+        }
+        chain forward {
+          type filter hook forward priority filter; policy drop;
+        }
+      }
 
 runcmd:
   - sshd -t && systemctl reload ssh
+  - nft -c -f /etc/nftables.conf && systemctl enable --now nftables
   - systemctl enable --now unattended-upgrades
   # Only the service user reads its home: secrets and agent state live there.
   - chmod 700 /home/${service_user}

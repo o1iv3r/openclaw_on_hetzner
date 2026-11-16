@@ -52,7 +52,24 @@ scripts/push.sh && scripts/smoke-test.sh     # then merge the pull request
 
 **On demand.** `gh workflow run cve-scan.yml` runs the daily routine now; `scripts/cve-scan.sh` scans the current pins on the laptop (needs Podman, about two minutes).
 
-**Not covered.** The scan sees `main`, not the server: a merged bump protects nothing until it is pushed. The host's own packages are not scanned; unattended upgrades install Debian's security fixes daily. Debian packages inside the images are as old as the last bump until [#37](https://github.com/o1iv3r/openclaw_on_hetzner/issues/37) lets a push rebuild them.
+**Not covered.** The scan sees `main`, not the server: a merged bump protects nothing until it is pushed. The host's own packages are not scanned; unattended upgrades install Debian's security fixes daily. Debian packages inside the images are as old as the last bump unless you rebuild them: `scripts/push.sh --rebuild`, about monthly, rebuilds both images from scratch and restarts the gateway onto them. A released tag is also never followed blindly: the gateway image is built from the digest in `config/openclaw-image-digest`, and `scripts/bump-openclaw.sh` stops if a version's tag ever points at a different image.
+
+## Host hardening on a server built before it
+
+cloud-init runs only at a Rebuild, which loses memory, workspace and Routines. A server built before the SSH allow-list, the night-time reboots and the host firewall can take them by hand instead; `scripts/smoke-test.sh` checks all three afterwards.
+
+```bash
+ssh -i secrets/id_ed25519 admin@<server>
+echo 'AllowUsers admin' | sudo tee -a /etc/ssh/sshd_config.d/00-hardening.conf
+sudo sshd -t && sudo systemctl reload ssh       # keep this session open; log in again from a second terminal before closing it
+printf 'Unattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automatic-Reboot-Time "04:00";\n' |
+  sudo tee /etc/apt/apt.conf.d/52unattended-upgrades-reboot
+sudo apt-get install -y nftables
+sudo nano /etc/nftables.conf                    # paste the rule set from terraform/cloud-init.yaml.tftpl
+sudo nft -c -f /etc/nftables.conf && sudo systemctl enable --now nftables
+```
+
+To allow SSH only from your own addresses, put `ssh_source_ips = ["<your IPv4>/32", "<your IPv6 prefix>/64"]` in `terraform/terraform.tfvars` (git ignores it) and run `terraform apply`: only the firewall changes, the server stays. If your address changes, the Hetzner web console still gets you in.
 
 ## Monthly check: OpenAI hard limit and 80 percent alert
 

@@ -73,7 +73,7 @@ flowchart TB
 
 Two things are deliberately **not** protected, and the design accepts them:
 
-- **The gateway itself is trusted.** It holds the OpenAI key and Slack tokens in memory and its web-fetch tool runs on the host, outside boundary 6. Prompt injection through a fetched page can make the agent say wrong things or spend tokens; it cannot make a tool escape boundary 6, and boundary 2 caps the spend. That is why day one has no Scope: there is nothing personal behind the gateway to exfiltrate.
+- **The gateway itself is trusted.** It holds the OpenAI key and Slack tokens in memory and its web-fetch tool runs on the host, outside boundary 6. Prompt injection through a fetched page can make the agent say wrong things or spend tokens; it cannot make a tool escape boundary 6, and boundary 2 caps the spend. It *can* make the agent leak what it holds: memory, the workspace, Slack images and transcribed voice clips, put into a URL that `web_fetch` then calls. Day one accepted this because nothing personal sat behind the gateway; that stopped being true with memory and Slack files. Until the agent split (ADR 0003, #21) separates private data from the web tools, keep anything you would not publish out of the chat, and land the split before any Google tools (#23).
 - **OpenAI sees every message.** Accepted in the threat ranking; a hosted small model was a requirement.
 
 ## Where each credential lives
