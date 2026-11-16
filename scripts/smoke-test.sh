@@ -200,29 +200,42 @@ else
   fail "status does not report OpenClaw $want with execution sandboxed: $(grep -E 'OpenClaw|Execution' <<<"$status" | tr '\n' ' ')"
 fi
 
-effective=$(oc gateway call tools.effective --json --params "'{\"sessionKey\":\"agent:main:main\"}'" 2>/dev/null)
-access=$(json '" ".join(t["id"] + "=" + t["status"] for t in j["toolAccess"]["tools"])' <<<"$effective")
-if [[ -z "$access" ]]; then
-  # One line with the call's own error instead of one failure per tool.
-  fail "tools.effective unreadable: $(oc gateway call tools.effective --json --params "'{\"sessionKey\":\"agent:main:main\"}'" 2>&1 | tail -1)"
-else
-for tool in browser screen terminal canvas nodes computer gateway plugins sessions_spawn sessions_send subagents \
-  sessions secrets skill_workshop image_generate video_generate ask_user; do
-  if grep -qw "$tool=excluded" <<<"$access"; then pass "tool $tool is excluded"; else fail "tool $tool is not excluded (${access:+$(grep -oE "\b$tool=\w+" <<<"$access")})"; fi
-done
-for tool in automations web_fetch exec read write music_generate; do
-  if grep -qw "$tool=available" <<<"$access"; then pass "tool $tool is available"; else fail "tool $tool is not available"; fi
-done
-fi
+# Each agent's tools (ADR 0003): common_ex everywhere, plus each agent's own.
+# The Web Agent's tools are read on a throwaway session, deleted afterwards.
+oc gateway call sessions.patch --json --params "'{\"key\":\"agent:web:smoke-test-tools\",\"model\":\"openai/gpt-6-luna\"}'" >/dev/null 2>&1
+common_ex="browser screen terminal canvas nodes computer gateway plugins sessions_spawn sessions_send subagents
+  sessions sessions_list sessions_history secrets skill_workshop image_generate video_generate ask_user message agents_list"
+tools_check() { # tools_check AGENT SESSION "excluded tools" "available tools"
+  local effective access tool
+  effective=$(oc gateway call tools.effective --json --params "'{\"sessionKey\":\"$2\"}'" 2>&1)
+  access=$(json '" ".join(t["id"] + "=" + t["status"] for t in j["toolAccess"]["tools"])' <<<"$effective")
+  if [[ -z "$access" ]]; then
+    # One line with the call's own error instead of one failure per tool.
+    fail "$1: tools.effective unreadable: $(tail -1 <<<"$effective")"
+    return
+  fi
+  for tool in $3; do
+    if grep -qw "$tool=excluded" <<<"$access"; then pass "$1: tool $tool is excluded"; else fail "$1: tool $tool is not excluded ($(grep -oE "\b$tool=\w+" <<<"$access" || echo missing))"; fi
+  done
+  for tool in $4; do
+    if grep -qw "$tool=available" <<<"$access"; then pass "$1: tool $tool is available"; else fail "$1: tool $tool is not available"; fi
+  done
+}
+tools_check "Internal Agent" agent:main:main "$common_ex web_fetch web_search automations" "exec read write music_generate"
+tools_check "Web Agent" agent:web:smoke-test-tools "$common_ex music_generate" "automations web_fetch exec read write"
+oc gateway call sessions.delete --json --params "'{\"key\":\"agent:web:smoke-test-tools\"}'" >/dev/null 2>&1 ||
+  fail "could not delete the session agent:web:smoke-test-tools"
 # Keyword-only memory search: no embedding model, so nothing to pause on. Asked
 # through the running gateway: since 2026.11.2 the memory CLI needs it stopped.
-memory=$(oc gateway call memory.status --json --params "'{\"agentId\":\"main\"}'" 2>/dev/null)
-got=$(json '"/".join([j["status"], j["details"]["legacy"]["provider"], j["details"]["legacy"]["custom"]["indexIdentity"]["status"]])' <<<"$memory")
-if [[ "$got" == "ready/none/valid" ]]; then
-  pass "memory search runs (keywords only, no embedding model)"
-else
-  fail "memory search status/provider/index = ${got:-unreadable} (expected ready/none/valid; fix: scripts/push.sh)"
-fi
+for agent in main web; do
+  memory=$(oc gateway call memory.status --json --params "'{\"agentId\":\"$agent\"}'" 2>/dev/null)
+  got=$(json '"/".join([j["status"], j["details"]["legacy"]["provider"], j["details"]["legacy"]["custom"]["indexIdentity"]["status"]])' <<<"$memory")
+  if [[ "$got" == "ready/none/valid" ]]; then
+    pass "$agent: memory search runs (keywords only, no embedding model)"
+  else
+    fail "$agent: memory search status/provider/index = ${got:-unreadable} (expected ready/none/valid; fix: scripts/push.sh)"
+  fi
+done
 # OpenClaw keeps the Heartbeat's job when it is turned off, but disabled.
 heartbeats=$(oc automations list --all --json 2>/dev/null |
   json '" ".join(x["name"] for x in j["jobs"] if x["payload"]["kind"] == "heartbeat" and x["enabled"]) or "none"')
@@ -277,6 +290,58 @@ else
   check caps 0000000000000000 "has no capabilities"
   check rootfs readonly "root filesystem is read-only"
   check workspace writable "can write its workspace"
+fi
+
+echo "▸ agent split: the Internal Agent and the Web Agent (ADR 0003)"
+routes=$(oc agents bindings --json 2>/dev/null | python3 -c 'import json, sys; r = sys.stdin.read(); print("; ".join(b["agentId"] + " <- " + b["description"] for b in json.loads(r[r.index("["):])))' 2>/dev/null)
+if [[ "$routes" == "web <- slack accountId=* peer=channel:*; main <- slack accountId=*" ]]; then
+  pass "Slack channels go to the Web Agent, DMs to the Internal Agent"
+else
+  fail "routing: ${routes:-unreadable} (expected Slack channels to web, the rest to main)"
+fi
+# A file in the Internal Agent's workspace, then a disabled Routine on the Web
+# Agent that looks for it with its shell and its file tool; both must miss it.
+web_probe=$(cat <<'JS'
+const sh = await exec({ command: [
+  "test -e /workspace/.smoke-internal && echo sees-internal=yes || echo sees-internal=no",
+  "ls -A /home/openclaw/.openclaw 2>/dev/null | grep -qx workspace && echo sees-state=yes || echo sees-state=no",
+  "curl -s -m 5 -o /dev/null http://1.1.1.1 && echo internet=yes || echo internet=no",
+].join("; ") });
+let outside;
+try { await read({ path: "/home/openclaw/.openclaw/workspace/.smoke-internal" }); outside = "read"; }
+catch (e) { outside = "refused"; }
+return { notify: sh.aggregated + "\nread-internal=" + outside };
+JS
+)
+as_svc 'touch /home/openclaw/.openclaw/workspace/.smoke-internal' 2>/dev/null
+job=$(oc automations add smoke-test-web-probe --agent web --every 24h --disabled --session isolated \
+  --no-deliver --script - <<<"$web_probe" 2>/dev/null | json 'j["id"]')
+report=
+if [[ -n "$job" ]]; then
+  oc automations run "$job" --wait --wait-timeout 2m >/dev/null 2>&1
+  report=$(oc automations runs --id "$job" 2>/dev/null | json 'j["entries"][0]["summary"]')
+  oc automations rm "$job" >/dev/null 2>&1 || fail "could not remove the probe Routine $job; remove it: openclaw automations rm $job"
+fi
+as_svc 'rm -f /home/openclaw/.openclaw/workspace/.smoke-internal' 2>/dev/null
+web_check() { # web_check KEY EXPECTED "what"
+  if grep -qx "$1=$2" <<<"$report"; then pass "Web Agent: $3"; else fail "Web Agent: expected $1=$2, got $(grep -oE "^$1=.*" <<<"$report" || echo nothing)"; fi
+}
+if [[ -z "$report" ]]; then
+  fail "the Web Agent probe did not run (job ${job:-not created}); see journalctl --user -u openclaw-gateway"
+else
+  web_check sees-internal no "its sandbox does not see the Internal Agent's workspace"
+  web_check sees-state no "its sandbox does not see OpenClaw's state folder"
+  web_check read-internal refused "its file tool refuses the Internal Agent's workspace"
+  web_check internet no "its shell has no internet (web_fetch runs on the gateway)"
+fi
+# The Internal Agent cannot create Routines, but an operator turn on the Web
+# Agent can move one onto it; any such Routine is a gap (ADR 0003, "Routines").
+moved=$(oc automations list --all --json 2>/dev/null |
+  json '" ".join(x["name"].replace(" ", "_") for x in j["jobs"] if x.get("effectiveAgentId") == "main" and not x.get("declarationKey") and x["payload"]["kind"] != "heartbeat") or "none"')
+if [[ "$moved" == "none" ]]; then
+  pass "no Routine of yours runs on the Internal Agent"
+else
+  fail "Routines on the Internal Agent: ${moved:-unreadable} (expected none; runbook, 'Routines after the agent split')"
 fi
 
 echo "▸ Slack and model"

@@ -216,7 +216,8 @@ fingerprint() {
 before=$(fingerprint)
 
 step "directories (owner-only)"
-install -d -o "$SVC" -g "$SVC" -m 700 "$STATE" "$STATE/workspace" "$HOME_DIR/.config" "$CONF_DIR" \
+# One workspace per agent (ADR 0003), side by side, neither inside the other.
+install -d -o "$SVC" -g "$SVC" -m 700 "$STATE" "$STATE/workspace" "$STATE/workspace-web" "$HOME_DIR/.config" "$CONF_DIR" \
   "$HOME_DIR/.config/containers" "$QUADLET_DIR"
 
 step "Podman socket for the gateway"
@@ -394,7 +395,7 @@ else
   as_svc podman run --rm --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 --network none \
     --env-file "$CONF_DIR/server.env" -e HOME=/home/node -e OPENCLAW_STATE_DIR="$STATE" \
     -e OPENCLAW_CONFIG_READONLY=1 -v "$STATE:$STATE" \
-    "$IMAGE" openclaw memory status --index --agent main >/dev/null
+    "$IMAGE" openclaw memory status --index >/dev/null # every agent's
   as_svc systemctl --user start "$UNIT"
 fi
 

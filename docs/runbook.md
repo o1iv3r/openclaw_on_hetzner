@@ -26,7 +26,7 @@ These are estimates: OpenClaw multiplies tokens by its price table. They miss ca
 
 ## Memory search paused
 
-If the agent says memory search is unavailable because its index does not match the configured model, the index was built under other memory settings (before the config chose keyword-only search, or by an older OpenClaw). `scripts/push.sh` rebuilds it whenever it restarts the gateway. By hand, the gateway has to be stopped first (since 2026.11.2 the memory CLI needs the state to itself): `s systemctl --user stop openclaw-gateway`, then the same `podman run ... openclaw memory status --index --agent main` that `scripts/server/install-gateway.sh` runs, then `s systemctl --user start openclaw-gateway`. With `memory.search.provider: "none"` the rebuild indexes keywords only and costs nothing. The smoke test fails while the mismatch remains.
+If the agent says memory search is unavailable because its index does not match the configured model, the index was built under other memory settings (before the config chose keyword-only search, or by an older OpenClaw). `scripts/push.sh` rebuilds it whenever it restarts the gateway. By hand, the gateway has to be stopped first (since 2026.11.2 the memory CLI needs the state to itself): `s systemctl --user stop openclaw-gateway`, then the same `podman run ... openclaw memory status --index` that `scripts/server/install-gateway.sh` runs, then `s systemctl --user start openclaw-gateway`. With `memory.search.provider: "none"` the rebuild indexes keywords only and costs nothing. The smoke test fails while the mismatch remains.
 
 ## Known vulnerabilities: the CVE scan
 
@@ -70,6 +70,18 @@ sudo nft -c -f /etc/nftables.conf && sudo systemctl enable --now nftables
 ```
 
 To allow SSH only from your own addresses, put `ssh_source_ips = ["<your IPv4>/32", "<your IPv6 prefix>/64"]` in `terraform/terraform.tfvars` (git ignores it) and run `terraform apply`: only the firewall changes, the server stays. If your address changes, the Hetzner web console still gets you in.
+
+## Routines after the agent split
+
+Since #21 the Internal Agent (your DM) has no web tools and no automations tool; Routines live on the Web Agent, in your private web channel ([walkthrough 08](../walkthroughs/08-agent-split.md)). Routines made before the split sit on the Internal Agent and fail there, and the smoke test lists them. Recreate each one on the Web Agent and delete the old one:
+
+```bash
+s podman exec openclaw-gateway openclaw automations list --agent main    # yours, without OpenClaw's own (Memory Dreaming, Heartbeat)
+```
+
+Ask the Web Agent in the web channel for each Routine again ("every morning at 7, ..."), so it runs there and posts there. Then remove the old one: `s podman exec openclaw-gateway openclaw automations rm <id>`. Moving it with `automations edit <id> --agent web` would keep its delivery to your DM, so the Web Agent's output would land in the Internal Agent's conversation; recreating avoids that.
+
+The same applies if the smoke test later finds a Routine of yours on the Internal Agent: nothing you do creates one, so it was moved there from a Web Agent turn (ADR 0003, *Routines*). Look at it before deleting it (`automations get <id>`), in particular its delivery: a webhook URL you don't know means a web page got the Web Agent to set it up.
 
 ## Restore a backup by hand
 
@@ -140,6 +152,8 @@ Run after every Rebuild, and after a push that touched Slack or the model. Recor
 | A voice clip sent in Slack is understood | Walkthrough 05, 8 | 2026-10-27 |
 | A second Slack user gets no reply | Walkthrough 05, 9 | 2026-10-25 |
 | A song asked for in Slack arrives as an mp3, after the agent asked about the style | Walkthrough 06, 1 to 3 | 2026-10-30 |
-| A Routine asked for in Slack runs on schedule and posts its summary | Ask for a daily correctiv.org headline summary | 2026-10-25 |
-| Routines can be listed and cancelled from Slack; a cancelled one stays quiet | Ask for the list, cancel one | 2026-10-25 |
+| A plain DM reaches the Internal Agent, which cannot read the web | Walkthrough 08, "Check it yourself", 1 and 2 | not yet |
+| A message in the private web channel reaches the Web Agent, which can | Walkthrough 08, 3 and 4 | not yet |
+| A Routine asked for in the web channel runs on schedule and posts its summary there | Walkthrough 08, 5 | not yet |
+| Routines can be listed and cancelled in the web channel; a cancelled one stays quiet | Ask for the list, cancel one | 2026-10-25 |
 | A pasted recipe yields a shopping list | Paste a recipe | 2026-10-25 |

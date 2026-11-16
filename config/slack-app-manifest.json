@@ -32,6 +32,7 @@
         "commands",
         "files:read",
         "files:write",
+        "groups:history",
         "im:history",
         "im:read",
         "im:write",
@@ -47,6 +48,7 @@
         "app_context_changed",
         "agent_session_stopped",
         "agent_session_title_changed",
+        "message.groups",
         "message.im"
       ]
     }

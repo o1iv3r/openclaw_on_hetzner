@@ -28,8 +28,19 @@
       // no pairing code. The ID is substituted from server.env at start.
       dmPolicy: "allowlist",
       allowFrom: ["${SLACK_OPERATOR_USER_ID}"],
-      // No channels and no group DMs: the agent talks in one DM.
-      groupPolicy: "disabled",
+      // The Web Agent's route (ADR 0003, walkthroughs/08): every Slack channel
+      // the app is in goes to the Web Agent (bindings below); invite it to one
+      // private channel. Only the operator's messages start turns there, without
+      // an @mention. Group DMs stay off.
+      groupPolicy: "allowlist",
+      channels: {
+        "*": { requireMention: false, users: ["${SLACK_OPERATOR_USER_ID}"], allowBots: false },
+      },
+      // No Slack room history in a turn: each agent sees only its own session,
+      // so nothing posted in a channel by someone else reaches the Web Agent.
+      historyLimit: 0,
+      thread: { initialHistoryLimit: 0 },
+      joinIntro: false,
       // Slack keeps messages that start with "/" for itself, so OpenClaw's
       // chat commands go through the app's one command: /openclaw /think high
       slashCommand: { enabled: true, name: "openclaw" },
@@ -37,8 +48,7 @@
     },
   },
   commands: {
-    // The command owner: the operator's Slack account. Owner-only tools, of
-    // which the agent keeps only automations (Routines), and owner-only chat
+    // The command owner: the operator's Slack account. Owner-only chat
     // commands work in turns the operator starts, and in no one else's.
     ownerAllowFrom: ["slack:${SLACK_OPERATOR_USER_ID}"],
   },
@@ -70,6 +80,9 @@
       // Slack conversation, a Routine nobody asked for. "0m" turns it off; the
       // agent's own Routines are unaffected.
       heartbeat: { every: "0m" },
+      // OpenClaw's own background work (plugin discovery, system tasks) runs
+      // as the Internal Agent below.
+      systemAgent: { agentId: "main" },
       // /model accepts these two and refuses everything else.
       modelPolicy: { allow: ["openai/gpt-6-luna", "openai/gpt-6.1-sol"] },
       // Both run on OpenClaw's own agent loop, the one whose tools the sandbox
@@ -92,10 +105,9 @@
       // a browser, a paired device or a Scope this agent lacks, or would
       // install code (clawhub, skill-creator).
       skills: ["weather", "slack", "block-kit", "song"],
-      // A host path: the sandboxes mount it, and the host's Podman resolves it.
-      workspace: "/home/openclaw/.openclaw/workspace",
       // Every session's shell, file and process tools run in a Podman container
-      // (walkthroughs/04). One container per agent, kept between turns.
+      // (walkthroughs/04). One container per agent, kept between turns, so the
+      // two agents below never share one.
       sandbox: {
         mode: "all",
         backend: "podman",
@@ -113,11 +125,50 @@
         browser: { enabled: false },
       },
     },
+    // Two agents that cannot reach each other (ADR 0003, walkthroughs/08).
+    // Each has its own workspace (host paths: the sandboxes mount them, and the
+    // host's Podman resolves them), neither inside the other, its own memory
+    // (in its workspace) and its own sessions. The tool denials in tools below
+    // apply to both and cannot be granted back here.
+    ownership: "explicit",
+    entries: {
+      // The Internal Agent: private data, no web. Its id stays "main", so the
+      // memory, workspace and sessions from before the split stay with it.
+      main: {
+        name: "Internal",
+        workspace: "/home/openclaw/.openclaw/workspace",
+        // No automations tool either: an operator-started turn may edit, run or
+        // move any agent's Routine and send its result to any URL, so with it
+        // a poisoned mail could hand private data to a Web Agent Routine or a
+        // webhook (ADR 0003, "Routines").
+        tools: { deny: ["group:web", "cron"] },
+      },
+      // The Web Agent: web search and fetch, nothing private. Songs stay with
+      // the Internal Agent.
+      web: {
+        name: "Web",
+        workspace: "/home/openclaw/.openclaw/workspace-web",
+        skills: ["weather"],
+        tools: { deny: ["music_generate"] },
+      },
+    },
   },
+  // Plain Slack DMs go to the Internal Agent; any Slack channel goes to the Web
+  // Agent. The channel binding is the more specific one, so it wins.
+  bindings: [
+    { agentId: "web", match: { channel: "slack", accountId: "*", peer: { kind: "channel", id: "*" } } },
+    { agentId: "main", match: { channel: "slack", accountId: "*" } },
+  ],
   tools: {
-    // Files, shell, web, memory, Routines (cron), minus the denials below.
+    // Files, shell, web, memory, Routines (cron), minus the denials below,
+    // for both agents; each agent's entry above takes more away.
     profile: "coding",
     deny: [
+      "agents_list", // the agents need not know about each other
+      // No Slack message tool (the coding profile leaves it out; this keeps it
+      // out). Both agents share one bot token, so with it either could read or
+      // post in the other's conversation. Replies go out without it.
+      "group:messaging",
       "group:ui", // browser, screen, terminal, canvas, ...
       "group:nodes", // paired devices, computer use
       "gateway", // the agent may not update or reconfigure OpenClaw
@@ -160,12 +211,16 @@
     // The "/elevated" escape to run shell on the host stays off.
     elevated: { enabled: false },
     agentToAgent: { enabled: false },
+    // No automatic fetching of links in messages: only the Web Agent's
+    // web_fetch reaches the web, and only when it decides to.
+    links: { enabled: false },
     // Session tools see the current session only.
     sessions: { visibility: "self" },
     swarm: { enabled: false },
     // Sandboxed sessions (all of them) get a second, narrower tool gate. These
     // run on the gateway, not in the sandbox, and are needed: Routines, web
-    // search and fetch, the agent's memory, songs. Everything else keeps its default.
+    // search and fetch, the agent's memory, songs. Everything else keeps its
+    // default. The per-agent denials above still remove what an agent may not have.
     sandbox: {
       tools: { alsoAllow: ["cron", "web_fetch", "web_search", "memory_search", "memory_get", "music_generate"] },
     },
