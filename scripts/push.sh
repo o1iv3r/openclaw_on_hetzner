@@ -10,6 +10,15 @@
 #   scripts/push.sh 203.0.113.7
 #   scripts/push.sh --rebuild  # also rebuild both images from scratch, so the
 #                              # Debian packages inside them get today's fixes
+#   scripts/push.sh --allow-downgrade   # pin older than the server's version:
+#                                       # restore the newest backup that version made
+#
+# A push that changes the OpenClaw version first backs up the state with the
+# version that wrote it (on the server, ~openclaw/.openclaw-backups/, last 3),
+# and if anything fails after the gateway stopped, restores that backup and
+# starts the old version again. A pin older than the server's version is
+# refused before anything stops. OPENCLAW_PUSH_TEST_FAIL=1 makes the push
+# fail on purpose after the new version opened the state, to see the rollback.
 #
 # Refuses to run if the file it would push contains the Hetzner token.
 
@@ -17,10 +26,18 @@ set -euo pipefail
 
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$ROOT"
-REBUILD=no
-if [[ "${1:-}" == --rebuild ]]; then REBUILD=yes; shift; fi
 SERVER_ENV=secrets/server.env
 LAPTOP_ENV=secrets/laptop.env
+SERVER_OPTS=()
+while [[ "${1:-}" == --* ]]; do
+  case $1 in
+    --rebuild) SERVER_OPTS+=(--rebuild) ;;
+    --allow-downgrade) SERVER_OPTS+=(--allow-downgrade) ;;
+    *) printf '✗ unknown option %s\n' "$1" >&2; exit 1 ;;
+  esac
+  shift
+done
+[[ -z "${OPENCLAW_PUSH_TEST_FAIL:-}" ]] || SERVER_OPTS+=(--test-fail-after-plugin)
 
 die() { printf '✗ %s\n' "$1" >&2; exit 1; }
 
@@ -70,6 +87,6 @@ echo "Pushing OpenClaw $VERSION to $ADMIN@$HOST"
 # and delete the copy whatever happens.
 tar -C "$bundle" -cf - . |
   ssh -i "$KEY" -o IdentitiesOnly=yes "$ADMIN@$HOST" \
-    "set -e; d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo bash \"\$d/install-gateway.sh\" \"\$d\" $SVC $REBUILD"
+    "set -e; d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo bash \"\$d/install-gateway.sh\" \"\$d\" $SVC ${SERVER_OPTS[*]:-}"
 
 echo "✓ pushed. Web UI: scripts/tunnel.sh, then http://localhost:18789/"
