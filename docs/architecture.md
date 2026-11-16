@@ -39,7 +39,7 @@ flowchart TB
             secrets["secrets env file\n(pushed over SSH,\nowner-only)"]
             gw["OpenClaw gateway (container)\npinned stable version\nlistens 127.0.0.1:18789 + token\nholds: OpenAI and fal keys,\nSlack tokens, session store,\nagent workspace"]
             subgraph SBX["Tool sandboxes  (boundary 6: no network, read-only root, no capabilities)"]
-                sb["exec / read / write / process\nsees only the agent workspace"]
+                sb["exec / read / write / process\none container per agent,\nsees only that agent's workspace"]
             end
         end
     end
@@ -73,7 +73,7 @@ flowchart TB
 
 Two things are deliberately **not** protected, and the design accepts them:
 
-- **The gateway itself is trusted.** It holds the OpenAI key and Slack tokens in memory and its web-fetch tool runs on the host, outside boundary 6. Prompt injection through a fetched page can make the agent say wrong things or spend tokens; it cannot make a tool escape boundary 6, and boundary 2 caps the spend. It *can* make the agent leak what it holds: memory, the workspace, Slack images and transcribed voice clips, put into a URL that `web_fetch` then calls. Day one accepted this because nothing personal sat behind the gateway; that stopped being true with memory and Slack files. Until the agent split (ADR 0003, #21) separates private data from the web tools, keep anything you would not publish out of the chat, and land the split before any Google tools (#23).
+- **The gateway itself is trusted.** It holds the OpenAI key and Slack tokens in memory and its web-fetch tool runs on the host, outside boundary 6. Prompt injection through a fetched page can make the agent say wrong things or spend tokens; it cannot make a tool escape boundary 6, and boundary 2 caps the spend. It *can* make the agent leak what it holds: memory, the workspace, Slack images and transcribed voice clips, put into a URL that `web_fetch` then calls. Day one accepted this because nothing personal sat behind the gateway; that stopped being true with memory and Slack files. Since #21 the gateway runs two agents (ADR 0003, [walkthrough 08](../walkthroughs/08-agent-split.md)): the Internal Agent holds memory, the workspace and Slack files and has no web tools; the Web Agent has `web_fetch` and nothing private. One path stays open, through Routines (ADR 0003, *Routines*): keep that in mind before adding Google tools (#23).
 - **OpenAI sees every message.** Accepted in the threat ranking; a hosted small model was a requirement.
 
 ## Where each credential lives

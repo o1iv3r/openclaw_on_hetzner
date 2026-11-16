@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
+updated: 2026-11-16
 ---
 
 # Two agents, and the operator as the only bridge
@@ -39,9 +40,25 @@ When a request needs both agents, the operator carries the text across:
 - **Agent tools.** `agentToAgent` and swarm stay off, session visibility stays `self`, and `sessions_send`, `sessions_spawn`, `subagents` and `conversations_send` stay denied. All of these are set globally (`config/openclaw.json5`), and OpenClaw's tool filter only narrows per agent, so no agent entry can grant them back.
 - **Slack history.** The agents answer in separate channels or threads, so neither gets the other's replies as context.
 - **Files and memory.** Each agent has its own workspace and memory directory, neither inside the other, and its own sandbox container (`scope: "agent"`).
-- **Routines.** A Routine runs on the agent that created it. #21 checks whether OpenClaw lets a Routine target another agent, and blocks that if it does.
+- **Routines.** A Routine runs on the agent that created it. #21 found that OpenClaw does not enforce this for the operator; see *Routines* below.
 
 Both agents still share one gateway process and service user (boundary 5 in `docs/architecture.md`). A bug in OpenClaw itself could cross the split, so this is a policy boundary, not an OS boundary.
+
+## What #21 found (OpenClaw 2026.11.2)
+
+- **The routes.** OpenClaw routes each Slack message with *bindings*. Plain DMs go to the Internal Agent (id `main`, so its memory and history from before the split stay); every Slack channel the app is in goes to the Web Agent. The operator invites the app to one private channel. In channels only the operator's messages start turns, without a mention, and Slack room history is off, so neither agent gets anything as context that it did not see in its own conversation. No second Slack app and no new secret: the channel is matched by a wildcard, not by its ID.
+- **The shared bot.** Both agents use one Slack bot token. OpenClaw's `message` tool could read or post in any conversation the bot is in, so it is denied for both (the `coding` profile already left it out). Replies do not need it.
+- **Session tools.** `sessions_list`, `sessions_history`, `agents_list` and the other session tools are denied for both; with visibility `self` they could not see the other agent anyway.
+- **Link fetching.** OpenClaw's automatic link understanding fetches URLs from incoming messages for whichever agent receives them. It is off, so only the Web Agent's `web_fetch` reaches the web.
+- **Per-agent policy only narrows.** An agent entry may only add denials; the global denials and `agentToAgent`, swarm and session visibility cannot be changed per agent (`tools.sessions.visibility` has no per-agent key, and a per-agent `agentToAgent.send` list is still bound by the global switch). The static tests fail if an agent entry sets anything but name, workspace, skills and tool denials.
+
+### Routines
+
+OpenClaw 2026.11.2 gives every turn started by a configured command owner (the operator) authority over **all** Routines on the gateway: it may list, edit, run and delete any agent's Routines, change the agent a Routine runs on, and set its delivery to a webhook, a POST to any public URL. (Seen in the gateway's code, `cron-caller-scope` and `cron.update`: with that authority the agent check is skipped and `agentId` may be patched.) Only creating is tied to the calling agent. There is no setting to limit this per agent, and the webhook guard blocks private addresses only.
+
+So the Internal Agent has no automations tool: with it, a poisoned mail could rewrite a Web Agent Routine to carry private data out, or send a Routine's result to a webhook. The Web Agent keeps the tool, so the operator can still create, list and cancel Routines in Slack (decided on 2026-11-16). That leaves one path: a web page read in an operator-started Web Agent turn could get it to move a Routine onto the Internal Agent with a webhook as delivery. The Internal Agent then runs that prompt on private data and the gateway posts the result to the attacker. It takes a multi-step tool call from a single injected page, and the smoke test fails afterwards if a Routine of the operator's runs on the Internal Agent, but it is not prevented. The alternative was no automations tool for either agent and Routines managed from the laptop over SSH, which closes the path.
+
+Revisit when OpenClaw scopes Routine management to the calling agent, and before #23 puts mail and calendar behind the Internal Agent.
 
 ## Considered Options
 
@@ -55,3 +72,4 @@ Both agents still share one gateway process and service user (boundary 5 in `doc
 - Tasks that need both agents take one extra step from the operator. This is deliberate: that step is the review.
 - Each new Scope or tool has to be assigned to one of the two agents. Anything that reads untrusted input and can also send data out needs a guard like the share and invite rule above.
 - The static and smoke tests check both agents' tool policies and that neither can reach the other's sessions, Slack replies or memory.
+- Songs (`music_generate`) stay with the Internal Agent: fal is neither private data nor the web.

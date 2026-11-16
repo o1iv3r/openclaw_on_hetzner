@@ -104,7 +104,7 @@ for attempt in 1 2 3 4 5; do
   if ! grep -q 'read failed at' <<<"$out" || ((attempt == 5)); then echo "$out" >&2; exit 1; fi
 done
 
-step "OpenClaw config: sandbox, tool policy, model and Slack as the spec says"
+step "OpenClaw config: sandbox, tool policy, model, Slack and the two agents as decided"
 # Validation proves the keys exist; this proves the settings are the ones
 # decided in the spec, so a well-formed weakening or a model swap also fails.
 python3 - "$work/openclaw.json" <<'EOF'
@@ -160,9 +160,14 @@ want += [
     (slack["enabled"] is True and slack["mode"] == "socket", "Slack on, in Socket Mode (no inbound port)"),
     (slack["dmPolicy"] == "allowlist", 'Slack DM policy is "allowlist"'),
     (slack["allowFrom"] == ["${SLACK_OPERATOR_USER_ID}"], "Slack DM allowlist holds only the operator's ID"),
-    (slack["groupPolicy"] == "disabled", "Slack channels off"),
+    (slack["groupPolicy"] == "allowlist", 'Slack channels by allowlist only ("allowlist")'),
+    (slack.get("channels") == {"*": {"requireMention": False, "users": ["${SLACK_OPERATOR_USER_ID}"], "allowBots": False}},
+     "in Slack channels only the operator starts turns (the Web Agent's route), no bots"),
+    (slack.get("historyLimit") == 0 and slack.get("thread") == {"initialHistoryLimit": 0},
+     "no Slack room or thread history in a turn"),
+    (not slack.get("dmHistoryLimit") and not slack.get("dms"), "no Slack DM history in a turn"),
     (not slack.get("dm", {}).get("groupEnabled"), "Slack group DMs off"),
-    (not slack.get("channels") and not slack.get("accounts"), "no Slack channel entries or extra accounts"),
+    (not slack.get("accounts"), "no extra Slack accounts"),
     (slack["botToken"]["source"] == "env" and slack["appToken"]["source"] == "env", "Slack tokens come from server.env, not this file"),
     (c["plugins"] == {"entries": {"slack": {"enabled": True}}}, "the Slack plugin is the only plugin the config trusts"),
     (not c.get("commands", {}).get("allowFrom"), "no extra command senders"),
@@ -173,10 +178,44 @@ for tool in ["group:ui", "group:nodes", "gateway", "plugins", "sessions_spawn", 
     want.append((tool in t["deny"], f"{tool} denied"))
 want += [
     (c["skills"]["allowBundled"] == ["weather"], "the only bundled skill is weather"),
-    (d["skills"] == ["weather", "slack", "block-kit", "song"], "the agent's skills are weather, slack, block-kit and song"),
+    (d["skills"] == ["weather", "slack", "block-kit", "song"], "the Internal Agent's skills are weather, slack, block-kit and song"),
 ]
 for tool in ["cron", "web_fetch", "web_search", "music_generate", "group:automation", "group:web", "group:media"]:
     want.append((tool not in t["deny"], f"{tool} not denied"))
+# The agent split (ADR 0003, #21): two agents, own workspaces, own tool policy.
+a = c["agents"]
+e = a["entries"]
+ws = {k: v.get("workspace", "") for k, v in e.items()}
+want += [
+    (set(e) == {"main", "web"}, "exactly two agents: main (Internal) and web"),
+    (a.get("ownership") == "explicit" and d.get("systemAgent") == {"agentId": "main"},
+     "explicit roster; OpenClaw's own background work runs as the Internal Agent"),
+    (not d.get("workspace"), "no shared default workspace"),
+    (ws == {"main": "/home/openclaw/.openclaw/workspace", "web": "/home/openclaw/.openclaw/workspace-web"},
+     "each agent has its own workspace, side by side"),
+    (not any(p != q and (q + "/").startswith(p + "/") for p in ws.values() for q in ws.values()),
+     "neither workspace is inside the other"),
+    (all(not v.get("agentDir") for v in e.values()), "each agent keeps OpenClaw's own state directory"),
+    (all(set(v) <= {"name", "workspace", "skills", "tools"} for v in e.values()),
+     "agents override only name, workspace, skills and tools (sandbox, model and the rest from defaults)"),
+    (all(set(v.get("tools", {})) <= {"deny"} for v in e.values()),
+     "per-agent tool policy only denies; it grants nothing back"),
+    (set(e["main"]["tools"]["deny"]) == {"group:web", "cron"}, "Internal Agent: no web tools and no Routines"),
+    (e["web"]["tools"]["deny"] == ["music_generate"], "Web Agent: web and Routines, no songs"),
+    (e["web"].get("skills") == ["weather"], "Web Agent's only skill is weather"),
+    (not e["main"].get("skills"), "Internal Agent keeps the default skills"),
+    (c["bindings"] == [
+        {"agentId": "web", "match": {"channel": "slack", "accountId": "*", "peer": {"kind": "channel", "id": "*"}}},
+        {"agentId": "main", "match": {"channel": "slack", "accountId": "*"}},
+    ], "Slack channels route to the Web Agent, everything else to the Internal Agent"),
+    (not c.get("broadcast"), "no broadcast groups (one message, one agent)"),
+    (c.get("session", {}).get("dmScope", "main") == "main" and not c.get("session", {}).get("groupScope"),
+     "default session scopes: a channel never shares the DM's session"),
+    (t["links"] == {"enabled": False}, "no automatic link fetching"),
+    (not c.get("memory", {}).get("search", {}).get("extraPaths"), "no memory folder shared between agents"),
+]
+for tool in ["group:messaging", "agents_list"]:
+    want.append((tool in t["deny"], f"{tool} denied"))
 bad = [msg for ok, msg in want if not ok]
 for msg in bad:
     print(f"expected: {msg}", file=sys.stderr)

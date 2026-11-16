@@ -37,7 +37,7 @@ scripts/push.sh                           # secrets, config and OpenClaw onto th
 scripts/smoke-test.sh                     # checks the live server; must end with "all checks passed"
 ```
 
-Then write to the OpenClaw app in Slack.
+Then write to the OpenClaw app in Slack. Your DM reaches the Internal Agent, which holds memory and your files and never reads the web. For the web (search, pages, Routines), create one private channel, `/invite @OpenClaw`, and write there: that reaches the Web Agent, which holds nothing private. Neither agent can reach the other; copy things across yourself ([walkthrough 08](walkthroughs/08-agent-split.md)).
 
 **Change the config or a secret.** Edit `config/openclaw.json5`, or re-run a wizard stage, then:
 
