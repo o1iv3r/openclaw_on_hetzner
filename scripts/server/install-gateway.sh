@@ -313,12 +313,12 @@ else
     for f in "$PREV"/*; do put "$f" "$NEW_BACKUP/previous/${f##*/}" 600; done
     # npm's download cache: refilled on demand, and only bloats the archive.
     rm -rf "$STATE/.npm"
-    oc "localhost/openclaw-gateway:$OLD" --env-file "$PREV/server.env" \
+    oc "localhost/openclaw-gateway:$OLD" --env-file "$NEW_BACKUP/previous/server.env" \
       -e OPENCLAW_CONFIG_PATH="$NEW_BACKUP/previous/openclaw.json" -v "$NEW_BACKUP:$NEW_BACKUP" -- \
       backup create --output "$NEW_BACKUP" --verify >/dev/null
     archive=$(find "$NEW_BACKUP" -maxdepth 1 -name '*-openclaw-backup.tar.gz')
     [[ -n "$archive" ]] || { echo "backup create wrote no archive" >&2; exit 1; }
-    oc "localhost/openclaw-gateway:$OLD" --env-file "$PREV/server.env" \
+    oc "localhost/openclaw-gateway:$OLD" --env-file "$NEW_BACKUP/previous/server.env" \
       -e OPENCLAW_CONFIG_PATH="$NEW_BACKUP/previous/openclaw.json" -v "$NEW_BACKUP:$NEW_BACKUP:ro" -- \
       backup verify "$archive"
     # The archive leaves out installed plugins ("regenerable"); keep them, so
