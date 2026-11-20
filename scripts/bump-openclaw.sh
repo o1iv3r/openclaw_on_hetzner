@@ -4,6 +4,7 @@
 # static tests. Commit the change, then run scripts/push.sh to upgrade the server.
 #
 #   scripts/bump-openclaw.sh [--no-tests]
+#   scripts/bump-openclaw.sh --help
 #
 # "Latest stable" is npm's `latest` tag for the openclaw package, the same
 # release OpenClaw's stable update channel installs. The script also checks
@@ -14,6 +15,9 @@
 # request run them instead.
 
 set -euo pipefail
+
+HELP_ARG=${1:-}
+[[ "$HELP_ARG" != -h && "$HELP_ARG" != --help ]] || { awk 'NR<=2{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0; }
 
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$ROOT"
@@ -72,4 +76,7 @@ else
   echo "release notes: https://github.com/openclaw/openclaw/releases/tag/v$latest"
 fi
 
-! $run_tests || scripts/static-tests.sh
+if $run_tests; then
+  scripts/static-tests.sh
+  echo "next: review and commit config/ (git diff config/), then scripts/push.sh and scripts/smoke-test.sh"
+fi

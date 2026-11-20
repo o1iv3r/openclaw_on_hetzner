@@ -12,6 +12,11 @@
 #                              # Debian packages inside them get today's fixes
 #   scripts/push.sh --allow-downgrade   # pin older than the server's version:
 #                                       # restore the newest backup that version made
+#   scripts/push.sh --dry-run  # print the plan (versions, backup, images,
+#                              # restart) and stop; nothing on the server changes
+#   scripts/push.sh --help     # this text
+#
+# Every push prints its plan first, then numbered steps, then what to run next.
 #
 # A push that changes the OpenClaw version first backs up the state with the
 # version that wrote it (on the server, ~openclaw/.openclaw-backups/, last 3),
@@ -24,15 +29,20 @@
 
 set -euo pipefail
 
+HELP_ARG=${1:-}
+[[ "$HELP_ARG" != -h && "$HELP_ARG" != --help ]] || { awk 'NR<=2{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0; }
+
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$ROOT"
 SERVER_ENV=secrets/server.env
 LAPTOP_ENV=secrets/laptop.env
 SERVER_OPTS=()
+DRY_RUN=no
 while [[ "${1:-}" == --* ]]; do
   case $1 in
     --rebuild) SERVER_OPTS+=(--rebuild) ;;
     --allow-downgrade) SERVER_OPTS+=(--allow-downgrade) ;;
+    --dry-run) DRY_RUN=yes; SERVER_OPTS+=(--dry-run) ;;
     *) printf '✗ unknown option %s\n' "$1" >&2; exit 1 ;;
   esac
   shift
@@ -82,11 +92,24 @@ cp config/gateway.Containerfile config/sandbox.Containerfile config/openclaw-gat
   scripts/server/install-gateway.sh "$bundle/"
 cp -r config/skills "$bundle/"
 
-echo "Pushing OpenClaw $VERSION to $ADMIN@$HOST"
+skills=$(find config/skills -mindepth 1 -maxdepth 1 -type d -printf '%f ' | sed 's/ $//')
+cat <<PLAN
+Push to $ADMIN@$HOST$([[ "$DRY_RUN" == yes ]] && printf ' (dry run)')
+  pin:      OpenClaw $VERSION, image ${DIGEST:0:19}…
+  copies:   $SERVER_ENV, config/openclaw.json5, the gateway unit and both Containerfiles,
+            skills ($skills), scripts/server/install-gateway.sh
+  options:  ${SERVER_OPTS[*]:-none}
+  The server decides the rest from what it runs now:
+PLAN
 # Unpack into a private temporary directory on the server, install as root,
 # and delete the copy whatever happens.
 tar -C "$bundle" -cf - . |
   ssh -i "$KEY" -o IdentitiesOnly=yes "$ADMIN@$HOST" \
     "set -e; d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo bash \"\$d/install-gateway.sh\" \"\$d\" $SVC ${SERVER_OPTS[*]:-}"
 
-echo "✓ pushed. Web UI: scripts/tunnel.sh, then http://localhost:18789/"
+if [[ "$DRY_RUN" == yes ]]; then
+  echo "✓ dry run: nothing on the server changed. Run without --dry-run to do the above."
+else
+  echo "✓ pushed OpenClaw $VERSION"
+  echo "next: scripts/smoke-test.sh   (web UI: scripts/tunnel.sh, then http://localhost:18789/)"
+fi

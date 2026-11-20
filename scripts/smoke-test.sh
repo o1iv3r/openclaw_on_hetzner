@@ -5,11 +5,15 @@
 #
 #   scripts/smoke-test.sh            # address from `terraform output`
 #   scripts/smoke-test.sh 203.0.113.7
+#   scripts/smoke-test.sh --help
 #
 # Needs the SSH key from secrets/laptop.env loaded in your agent (ssh-add) if it
 # has a passphrase. PORTS overrides the list of TCP ports probed from outside.
 
 set -uo pipefail
+
+HELP_ARG=${1:-}
+[[ "$HELP_ARG" != -h && "$HELP_ARG" != --help ]] || { awk 'NR<=2{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0; }
 
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 # shellcheck disable=SC1091
@@ -406,3 +410,4 @@ if ((failures)); then
   exit 1
 fi
 echo "✓ all checks passed"
+echo "next: if you pushed from a branch (a bump pull request, say), merge it now"

@@ -5,8 +5,12 @@
 # nothing. Exits non-zero on the first failure.
 #
 #   scripts/static-tests.sh
+#   scripts/static-tests.sh --help
 
 set -euo pipefail
+
+HELP_ARG=${1:-}
+[[ "$HELP_ARG" != -h && "$HELP_ARG" != --help ]] || { awk 'NR<=2{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0; }
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)/terraform"
 FIXTURE_KEY=tests/fixtures/id_ed25519.pub
@@ -271,12 +275,13 @@ grep -q 'install -d -o "$SVC" -g "$SVC" -m 700 "$BACKUPS"' "$g" || { echo "backu
 echo "ok"
 
 step "shell scripts parse"
-for f in scripts/*.sh scripts/server/*.sh .github/scripts/*.sh; do bash -n "$f"; done
+for f in scripts/*.sh scripts/ci/*.sh scripts/server/*.sh .github/scripts/*.sh; do bash -n "$f"; done
 if command -v shellcheck >/dev/null; then
   # Warnings and errors; its "info" notes flag deliberate quoting in this repo.
-  shellcheck -x -S warning scripts/*.sh scripts/server/*.sh .github/scripts/*.sh
+  shellcheck -x -S warning scripts/*.sh scripts/ci/*.sh scripts/server/*.sh .github/scripts/*.sh
 else
   echo "(shellcheck not installed; syntax check only)"
 fi
 
 printf '\n✓ all static tests passed\n'
+echo "next: commit, then scripts/push.sh and scripts/smoke-test.sh"

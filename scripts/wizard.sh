@@ -188,6 +188,19 @@ finish() {
 
 TOTAL_STAGES=11
 
+if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+  cat <<'HELP'
+Walks you through every human-only step: Hetzner, OpenAI, fal and Slack
+accounts and keys, the SSH key and the gateway token, in 11 stages. Writes
+secrets/laptop.env (stays on this laptop) and secrets/server.env (the only
+file scripts/push.sh copies to the server). Run it once at setup, and again
+whenever a key changes; it keeps the values you already have.
+
+  bash scripts/wizard.sh
+HELP
+  exit 0
+fi
+
 # Sourcing would run `exit` inside your own shell and close the terminal.
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
   set +euo pipefail

@@ -4,7 +4,7 @@
 # (re)starts the gateway. Runs on the server as root (sudo), from the temporary
 # directory the push unpacked into; everything it starts runs as the service user.
 #
-#   sudo bash install-gateway.sh <dir> <service-user> [--rebuild] [--allow-downgrade] [--test-fail-after-plugin]
+#   sudo bash install-gateway.sh <dir> <service-user> [--rebuild] [--allow-downgrade] [--dry-run] [--test-fail-after-plugin]
 #
 # --rebuild rebuilds both images from scratch even when they exist
 # (scripts/push.sh --rebuild), so the Debian packages inside them are
@@ -23,8 +23,17 @@
 # anything stops; --allow-downgrade restores the newest backup made by the
 # pinned version instead. --test-fail-after-plugin fails on purpose after the
 # new version has opened the state, to test the rollback.
+#
+# Before it changes anything it prints its plan: the version running and the
+# pinned one, whether a backup and rollback are armed, which images get built,
+# and whether the gateway restarts. --dry-run (scripts/push.sh --dry-run) stops
+# right after the plan. The steps after it are numbered; how many there are
+# depends on what the server finds (a version change adds backup and migration).
 
 set -euo pipefail
+
+HELP_ARG=${1:-}
+[[ "$HELP_ARG" != -h && "$HELP_ARG" != --help ]] || { awk 'NR<=2{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0; }
 
 SRC=$1
 SVC=$2
@@ -32,11 +41,13 @@ shift 2
 REBUILD=no
 ALLOW_DOWNGRADE=no
 TEST_FAIL=no
+DRY_RUN=no
 for opt in "$@"; do
   case $opt in
     --rebuild) REBUILD=yes ;;
     --allow-downgrade) ALLOW_DOWNGRADE=yes ;;
     --test-fail-after-plugin) TEST_FAIL=yes ;;
+    --dry-run) DRY_RUN=yes ;;
     *) echo "unknown option: $opt" >&2; exit 1 ;;
   esac
 done
@@ -56,7 +67,8 @@ BACKUPS=$HOME_DIR/.openclaw-backups
 KEEP_BACKUPS=3
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 
-step() { printf '▸ %s\n' "$1"; }
+STEP_N=0
+step() { STEP_N=$((STEP_N + 1)); printf '▸ %d. %s\n' "$STEP_N" "$1"; }
 
 # Run a command as the service user, with its systemd and Podman reachable.
 # cd / because sudo keeps the caller's directory, which the user cannot enter.
@@ -105,6 +117,41 @@ if [[ -n "$OLD" && "$OLD" != "$VERSION" ]] && ! as_svc podman image exists "loca
   echo "✗ the image of the running version $OLD is gone, so it could neither back up nor come back; nothing was changed" >&2
   exit 1
 fi
+
+# The plan, from what was decided above. Read-only up to here.
+image_plan() {
+  if [[ "$REBUILD" == yes ]]; then echo "rebuild from scratch (--rebuild)"
+  elif as_svc podman image exists "$1"; then echo "already built, reused"
+  else echo "build"; fi
+}
+{
+  echo "Plan on the server:"
+  if [[ -z "$OLD" ]]; then
+    echo "  version:  nothing installed yet; first install of OpenClaw $VERSION"
+  elif [[ "$OLD" == "$VERSION" ]]; then
+    echo "  version:  OpenClaw $VERSION runs now, the same as the pin"
+  elif [[ "$UPGRADE" == yes ]]; then
+    echo "  version:  upgrade OpenClaw $OLD → $VERSION"
+    echo "  backup:   the gateway stops, then OpenClaw $OLD backs up its state into $BACKUPS/ (last $KEEP_BACKUPS kept)"
+    echo "  rollback: armed; any failure after the stop restores that backup and starts $OLD again"
+    echo "  migrate:  OpenClaw $VERSION's doctor migrates the state, then the memory index is checked"
+  else
+    echo "  version:  downgrade OpenClaw $OLD → $VERSION (--allow-downgrade)"
+    echo "  restore:  the state from $RESTORE_FROM; the $OLD state is kept as $STATE.newer-$TS"
+    echo "  rollback: armed; any failure after the stop puts the $OLD state back and starts $OLD again"
+  fi
+  echo "  images:   gateway $(image_plan "$IMAGE"); sandbox $(image_plan "$SANDBOX_IMAGE")"
+  if [[ "$OLD" != "$VERSION" || "$REBUILD" == yes ]]; then
+    echo "  restart:  yes; running sandboxes are recreated, workspaces stay"
+  else
+    echo "  restart:  only if the config, secrets, skills or Slack plugin changed; otherwise the gateway keeps running"
+  fi
+  echo "  memory and workspaces stay in $STATE"
+}
+if [[ "$DRY_RUN" == yes ]]; then
+  exit 0
+fi
+echo
 
 # What the running gateway uses now, kept until the push ends so a failure can
 # put it back. On a first push none of it exists.
