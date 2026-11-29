@@ -91,6 +91,15 @@ terraform -chdir=terraform destroy        # type "yes"
 
 A Rebuild is `destroy` followed by the "create" steps above.
 
+The GitHub workflows never connect to the server, so they keep working after a `destroy` and cost nothing. The daily CVE scan still runs, though, and opens issues and bump branches for a server that no longer exists. If you are not rebuilding soon, switch the workflows off, and turn them back on when you rebuild:
+
+```bash
+gh workflow disable "cve scan"            # later: gh workflow enable "cve scan"
+gh workflow disable "static tests"        # later: gh workflow enable "static tests"
+```
+
+You can also do this on GitHub: open the Actions tab, pick the workflow, and choose **Disable workflow** from the "…" menu. The static tests run only on pull requests and pushes to `main`, so leaving them on costs nothing while the repo is idle. While they are off, no pull request can merge into `main`, because the ruleset waits for them to pass. GitHub also switches off scheduled workflows by itself after 60 days without activity in the repo.
+
 ## Where to read
 
 | What | Where |
