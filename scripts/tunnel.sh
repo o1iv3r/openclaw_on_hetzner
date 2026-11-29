@@ -6,8 +6,12 @@
 #
 #   scripts/tunnel.sh            # address from `terraform output`
 #   scripts/tunnel.sh 203.0.113.7
+#   scripts/tunnel.sh --help
 
 set -euo pipefail
+
+HELP_ARG=${1:-}
+[[ "$HELP_ARG" != -h && "$HELP_ARG" != --help ]] || { awk 'NR<=2{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0; }
 
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 # shellcheck disable=SC1091

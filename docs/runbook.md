@@ -50,7 +50,7 @@ scripts/push.sh && scripts/smoke-test.sh     # then merge the pull request
 
 **An upgrade is one-way for the state, so the push backs up first.** The first command of a new OpenClaw version that touches the server's state may migrate its databases to a schema the old version cannot open. On 2026-11-09 the move from 2026.10.6 to 2026.11.2 failed half-way like this, with no backup, and the way out was a Rebuild, which lost memory, workspace and Routines. Since [#38](https://github.com/o1iv3r/openclaw_on_hetzner/issues/38) a version-changing push has the old version back up its state before the new one opens it, and puts the old version back if anything fails (README, *Update OpenClaw*). Pushing an older pin over a newer one is refused; see *Restore a backup by hand* below.
 
-**On demand.** `gh workflow run cve-scan.yml` runs the daily routine now; `scripts/cve-scan.sh` scans the current pins on the laptop (needs Podman, about two minutes).
+**On demand.** `gh workflow run cve-scan.yml` runs the daily routine now; `scripts/ci/cve-scan.sh` scans the current pins on the laptop (needs Podman, about two minutes).
 
 **Not covered.** The scan sees `main`, not the server: a merged bump protects nothing until it is pushed. The host's own packages are not scanned; unattended upgrades install Debian's security fixes daily. Debian packages inside the images are as old as the last bump unless you rebuild them: `scripts/push.sh --rebuild`, about monthly, rebuilds both images from scratch and restarts the gateway onto them. A released tag is also never followed blindly: the gateway image is built from the digest in `config/openclaw-image-digest`, and `scripts/bump-openclaw.sh` stops if a version's tag ever points at a different image.
 

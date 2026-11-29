@@ -19,6 +19,20 @@ The server is disposable: destroying it and recreating it from the code (a *Rebu
 
 All commands run on your laptop, from the repo root.
 
+| Command | When | What it changes |
+|---|---|---|
+| `scripts/push.sh` | after any change to `config/`, `secrets/server.env` or the pin | the server: copies config and secrets, builds images, restarts the gateway if anything changed; on a version change backs up first and rolls back on failure |
+| `scripts/push.sh --dry-run` | before a push you are unsure about | nothing: prints the plan (versions, backup, images, restart) and stops |
+| `scripts/smoke-test.sh` | after every push | nothing: checks the live server |
+| `scripts/tunnel.sh` | to open the web UI | nothing: forwards port 18789 while it runs |
+| `scripts/bump-openclaw.sh` | to move to a newer OpenClaw by hand (the daily CVE scan often does it for you) | the pin, image digest and sandbox base in `config/`, then runs the static tests |
+| `scripts/static-tests.sh` | before every commit (GitHub runs them too) | nothing |
+| `scripts/push.sh --rebuild` | now and then, or when the CVE scan flags Debian packages | the same as a push, with both images rebuilt from scratch |
+| `scripts/push.sh --allow-downgrade` | only to go back to an older pin | the server's state, restored from that version's backup |
+| `scripts/wizard.sh` | once, and when a key changes | `secrets/` on this laptop |
+
+Every script prints its usage with `--help`. Each push prints its plan, then numbered steps, then what to run next. `scripts/ci/` holds what the GitHub workflows run; `scripts/server/` is the half of the push that runs on the server.
+
 **Once: accounts and secrets.** Creates the Hetzner, OpenAI, fal and Slack credentials and writes them to `secrets/` ([walkthrough 01](walkthroughs/01-accounts-and-secrets.md)).
 
 ```bash
@@ -51,6 +65,7 @@ scripts/static-tests.sh && scripts/push.sh
 git switch -c bump-openclaw
 scripts/bump-openclaw.sh                  # moves the pin to the latest stable release, runs the static tests
 git commit -am "OpenClaw <version>" && git push -u origin bump-openclaw   # then open a pull request
+scripts/push.sh --dry-run                 # optional: the plan (versions, backup, restart), nothing changes
 scripts/push.sh                           # backs up, rebuilds and restarts; memory and workspace stay
 scripts/smoke-test.sh
 ```
@@ -59,7 +74,7 @@ Merge the pull request once the smoke test passes.
 
 A push that changes the version backs up first: it stops the gateway, has the *old* version write and verify a backup of its own state (config, credentials, sessions, memory, workspace and the Slack plugin) into `~openclaw/.openclaw-backups/` on the server, owner-only, last 3 kept, and only then lets the new version open the state. If anything fails after the stop, the push restores that backup, starts the old version again and exits with an error naming the backup and the failed state it kept (`~openclaw/.openclaw.failed-<time>`). A push with an older pin than the server runs stops before touching anything; `scripts/push.sh --allow-downgrade` instead restores the newest backup that older version made. Pushes without a version change make no backup. The backups live on the server only: a Rebuild loses them along with everything else that is not in the repo or `secrets/`. Restoring by hand: [runbook](docs/runbook.md#restore-a-backup-by-hand).
 
-**Known vulnerabilities.** A daily scan opens an issue labelled `cve-scan` when the pinned images have fixable HIGH or CRITICAL CVEs, and a `bot/openclaw-<version>` branch with the bump when a newer release fixes some. Ship it as above, starting with `git switch bot/openclaw-<version>`. `scripts/cve-scan.sh` runs the same scan locally. What to do with each kind of report: [runbook, *Known vulnerabilities*](docs/runbook.md#known-vulnerabilities-the-cve-scan); how the scan works: [walkthrough 07](walkthroughs/07-cve-scan.md).
+**Known vulnerabilities.** A daily scan opens an issue labelled `cve-scan` when the pinned images have fixable HIGH or CRITICAL CVEs, and a `bot/openclaw-<version>` branch with the bump when a newer release fixes some. Ship it as above, starting with `git switch bot/openclaw-<version>`. `scripts/ci/cve-scan.sh` runs the same scan locally. What to do with each kind of report: [runbook, *Known vulnerabilities*](docs/runbook.md#known-vulnerabilities-the-cve-scan); how the scan works: [walkthrough 07](walkthroughs/07-cve-scan.md).
 
 **Changing the repo.** `main` takes changes only through a pull request, and only once the static tests pass on GitHub ([`.github/rulesets/protect-main.json`](.github/rulesets/protect-main.json)). Pushes to other branches run nothing; the tests start when the pull request is opened and rerun on each push to it.
 
