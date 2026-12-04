@@ -6,7 +6,7 @@
 # One difference from upstream: apt-get upgrade, so Debian's security fixes
 # reach the image without waiting for the pinned base to move. The bump script
 # compares only the apt-get install package list with upstream.
-FROM docker.io/library/debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251
+FROM docker.io/library/debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
 
 ENV DEBIAN_FRONTEND=noninteractive
 
